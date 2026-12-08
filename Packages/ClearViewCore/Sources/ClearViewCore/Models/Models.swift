@@ -197,6 +197,15 @@ public struct HostConfig: Codable, Sendable, Identifiable, Hashable {
         try c.encodeIfPresent(jump, forKey: .jump)
     }
 
+    /// The key files this server signs in with: its own, and the jump host's when that differs.
+    public var keyFilePaths: [String] {
+        var paths: [String] = []
+        for method in [signIn, jump.map { $0.signIn ?? signIn }].compactMap({ $0 }) {
+            if case .sshKeyFile(let path) = method, !path.isEmpty, !paths.contains(path) { paths.append(path) }
+        }
+        return paths
+    }
+
     public var connectionString: String {
         if isLocal { return "This Mac · Native (No SSH)" }
         let base = "\(username)@\(hostname):\(port)"

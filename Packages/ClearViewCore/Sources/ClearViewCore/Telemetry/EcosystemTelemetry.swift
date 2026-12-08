@@ -589,7 +589,10 @@ public enum EcosystemTelemetry {
                 let sessionId = String(cols[2].prefix(12))
                 let mtime = TimeInterval(cols[3]) ?? 0
                 let lineCount = Int(cols[4]) ?? 0
-                let lastActive = mtime > 0 ? Date(timeIntervalSince1970: mtime) : nil
+                // A time that is not a number, or more than a minute ahead of this poll (clock skew), is unknown,
+                // so the session is dropped below instead of showing an age no clock can have.
+                let lastActive = mtime > 0 && mtime.isFinite && mtime <= collectedAt.timeIntervalSince1970 + 60
+                    ? Date(timeIntervalSince1970: mtime) : nil
                 let age = lastActive.map { max(0, collectedAt.timeIntervalSince($0)) } ?? 99999
 
                 // Only keep sessions active in the last 60 minutes

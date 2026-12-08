@@ -30,14 +30,14 @@ struct JumpHostConfigTests {
             Port 2222
             IdentityFile \(dir.path)/id_web
         Host app-01
-            HostName 10.0.4.12
+            HostName 192.0.2.12
             ProxyJump bastion
         Host bastion
             HostName bastion.example.net
             User jumper
             IdentityFile \(dir.path)/id_jump
         Host direct-jump
-            HostName 10.0.4.13
+            HostName 192.0.2.13
             ProxyJump admin@bastion:2200
         Host edge-02
             ProxyJump bastion,app-01
@@ -61,7 +61,7 @@ struct JumpHostConfigTests {
         #expect(web.jump == nil)
 
         let app = try #require(hosts.first { $0.alias == "app-01" })
-        #expect(app.hostname == "10.0.4.12" && app.username == "ops")
+        #expect(app.hostname == "192.0.2.12" && app.username == "ops")
         #expect(app.jump == ImportedJump(hostname: "bastion.example.net", port: 22, username: "jumper",
                                          identityFile: dir.appendingPathComponent("id_jump").path))
 
@@ -89,7 +89,7 @@ struct JumpHostSavingTests {
     private let jumpEndpoint = HostEndpoint(host: "bastion.example.net", port: 22)
 
     private func draft() -> HostConfig {
-        HostConfig(displayName: "app", hostname: "10.0.4.12", username: "ops", signIn: .clearViewKey,
+        HostConfig(displayName: "app", hostname: "192.0.2.12", username: "ops", signIn: .clearViewKey,
                    jump: JumpHost(hostname: "bastion.example.net", username: "jumper"))
     }
 
@@ -100,7 +100,7 @@ struct JumpHostSavingTests {
         #expect(try HostConfigStore.applying(forged, confirming: [], to: [])[0].jump?.hostKeyPin == nil)
 
         let jumpKey = HostKeyObservation(endpoint: jumpEndpoint, fingerprint: "SHA256:jump", role: .jump)
-        let serverKey = HostKeyObservation(endpoint: HostEndpoint(host: "10.0.4.12", port: 22), fingerprint: "SHA256:srv")
+        let serverKey = HostKeyObservation(endpoint: HostEndpoint(host: "192.0.2.12", port: 22), fingerprint: "SHA256:srv")
         let saved = try HostConfigStore.applying(draft(), confirming: [jumpKey, serverKey], to: [])[0]
         #expect(saved.jump?.confirmedFingerprint == "SHA256:jump")
         #expect(saved.confirmedFingerprint == "SHA256:srv")
@@ -142,7 +142,79 @@ struct JumpHostSavingTests {
 
         host.jump?.hostname = "bastion.example.ts.net"
         #expect(host.overlayKind != .standard)
-        #expect(host.connectionString == "ops@10.0.4.12:22 via jumper@bastion.example.ts.net")
+        #expect(host.connectionString == "ops@192.0.2.12:22 via jumper@bastion.example.ts.net")
+    }
+
+    @Test("Saving a duplicate keeps the stored jump pin for the same jump host only, never the draft's")
+    func duplicateKeepsStoredJumpPin() throws {
+        var source = draft()
+        source.jump?.hostKeyPin = HostKeyPin(endpoint: jumpEndpoint, fingerprint: "SHA256:jump")
+        let stored = [source]
+
+        let copy = source.duplicated()
+        let saved = try HostConfigStore.applying(copy, duplicating: source, confirming: [], to: stored)
+        #expect(saved.last?.jump?.confirmedFingerprint == "SHA256:jump")
+
+        // A copy pointed at another jump host, or one that names no source, gets no pin.
+        var moved = copy
+        moved.jump?.hostname = "bastion-2.example.net"
+        #expect(try HostConfigStore.applying(moved, duplicating: source, confirming: [], to: stored).last?.jump?.hostKeyPin == nil)
+        #expect(try HostConfigStore.applying(copy, confirming: [], to: stored).last?.jump?.hostKeyPin == nil)
+
+        // The pin comes from the stored source: a forged pin in the draft is replaced by it.
+        var forged = copy
+        forged.jump?.hostKeyPin = HostKeyPin(endpoint: jumpEndpoint, fingerprint: "SHA256:forged")
+        #expect(try HostConfigStore.applying(forged, duplicating: source, confirming: [], to: stored).last?.jump?.confirmedFingerprint == "SHA256:jump")
+
+        // The source's jump key was confirmed again after the copy's window opened: the copy was tested against
+        // the old pin, so saving refuses instead of taking the new one unchecked.
+        var reconfirmed = source
+        reconfirmed.jump?.hostKeyPin = HostKeyPin(endpoint: jumpEndpoint, fingerprint: "SHA256:rotated")
+        #expect(throws: HostCommitError.staleEdit) {
+            try HostConfigStore.applying(copy, duplicating: source, confirming: [], to: [reconfirmed])
+        }
+        // A source that moved from this jump host to another, keeping the old pin: a copy pointed back at the old
+        // jump host starts from no pin, in the test (the same baseline) and in the save.
+        var movedSource = source
+        movedSource.jump?.hostname = "bastion-2.example.net"
+        var backToOld = movedSource.duplicated()
+        backToOld.jump?.hostname = "bastion.example.net"
+        #expect(HostConfigStore.jumpPinBaseline(for: backToOld.jump!, editing: nil, duplicating: movedSource) == nil)
+        #expect(try HostConfigStore.applying(backToOld, duplicating: movedSource, confirming: [], to: [movedSource]).last?.jump?.hostKeyPin == nil)
+        #expect(HostConfigStore.jumpPinBaseline(for: copy.jump!, editing: nil, duplicating: source)?.fingerprint == "SHA256:jump")
+
+        // A rotation confirmed in the copy's window replaces the pin it was tested against.
+        let rotation = HostKeyObservation(endpoint: jumpEndpoint, fingerprint: "SHA256:new", replacing: "SHA256:jump", role: .jump)
+        #expect(try HostConfigStore.applying(copy, duplicating: source, confirming: [rotation], to: stored).last?.jump?.confirmedFingerprint == "SHA256:new")
+    }
+
+    @Test("A port outside 1 to 65535 is refused, for the server and the jump host")
+    func invalidPortsRefused() {
+        #expect(HostEndpoint.port(from: " 2222 ") == 2222)
+        #expect(HostEndpoint.port(from: "0") == nil)
+        #expect(HostEndpoint.port(from: "65536") == nil)
+        #expect(HostEndpoint.port(from: "22a") == nil)
+        #expect(HostEndpoint.port(from: "") == nil)
+
+        var server = draft()
+        server.port = 0
+        #expect(throws: HostCommitError.invalidPort) { try HostConfigStore.applying(server, confirming: [], to: []) }
+        var jump = draft()
+        jump.jump?.port = 70_000
+        #expect(throws: HostCommitError.invalidPort) { try HostConfigStore.applying(jump, confirming: [], to: []) }
+    }
+
+    @Test("The key files a server uses include its jump host's, once")
+    func keyFilePaths() {
+        var host = draft()
+        host.signIn = .sshKeyFile(path: "~/.ssh/id_ed25519")
+        #expect(host.keyFilePaths == ["~/.ssh/id_ed25519"]) // jump host signs in the same way
+        host.jump?.signIn = .sshKeyFile(path: "~/.ssh/bastion")
+        #expect(host.keyFilePaths == ["~/.ssh/id_ed25519", "~/.ssh/bastion"])
+        host.signIn = .clearViewKey
+        #expect(host.keyFilePaths == ["~/.ssh/bastion"])
+        host.jump = nil
+        #expect(host.keyFilePaths.isEmpty)
     }
 
     @Test("A connection test goes through the jump host")
@@ -423,7 +495,7 @@ struct JumpHostHandshakeTests {
                                             clearViewKey: ClearViewKeyStore(baseDirectory: dir, useSecureEnclave: false),
                                             knownHostsURL: knownHosts)
         let jumpEndpoint = HostEndpoint(host: "127.0.0.1", port: jumpPort)
-        let host = HostConfig(displayName: "app", hostname: "10.0.4.12", username: "ops", signIn: .sshKeyFile(path: keyPath),
+        let host = HostConfig(displayName: "app", hostname: "192.0.2.12", username: "ops", signIn: .sshKeyFile(path: keyPath),
                               jump: JumpHost(hostname: "127.0.0.1", port: jumpPort, username: "jumper",
                                              hostKeyPin: HostKeyPin(endpoint: jumpEndpoint, fingerprint: jumpHostKey.fingerprint)))
         do {

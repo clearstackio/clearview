@@ -175,3 +175,44 @@ struct HostileOutputTests {
         #expect(SSHKeyFile.readKeyText(big) == nil)
     }
 }
+
+@Suite("Numbers from a server")
+struct SafeNumbersTests {
+    @Test("Values that do not fit become nil instead of crashing")
+    func wholeNumber() {
+        #expect(SafeNumbers.wholeNumber(41.6) == 42)
+        #expect(SafeNumbers.wholeNumber(-0.4) == 0)
+        #expect(SafeNumbers.wholeNumber(.nan) == nil)
+        #expect(SafeNumbers.wholeNumber(.infinity) == nil)
+        #expect(SafeNumbers.wholeNumber(-.infinity) == nil)
+        #expect(SafeNumbers.wholeNumber(1e300) == nil)
+        #expect(SafeNumbers.wholeNumber(9_223_372_036_854_775_807.0) == nil) // rounds to 2^63, one past Int.max
+        // A disk that says it uses more than it holds: the percentage is huge but still not a crash.
+        let mount = DiskMount(filesystem: "/dev/sda1", mountPoint: "/", totalBytes: 1, usedBytes: .max, availableBytes: 0)
+        #expect(SafeNumbers.wholeNumber(mount.usedPercent) == nil)
+    }
+
+    @Test("Byte totals stop at the largest value instead of overflowing")
+    func sum() {
+        #expect(SafeNumbers.sum([1, 2, 3]) == 6)
+        #expect(SafeNumbers.sum([UInt64]()) == 0)
+        #expect(SafeNumbers.sum([.max, 1]) == .max)
+        #expect(SafeNumbers.sum([.max / 2 + 1, .max / 2 + 1, 5]) == .max)
+    }
+}
+
+@Suite("Agent session times from a server")
+struct AgentSessionTimeTests {
+    @Test("A session time far in the future or not a number is dropped, not shown")
+    func futureTimesDropped() {
+        let now = Date()
+        let lines = [
+            "SESS:claudeCode\t-opt-apps-web\tsessfar\t1e300\t10",
+            "SESS:claudeCode\t-opt-apps-web\tsessahead\t\(Int(now.timeIntervalSince1970 + 3_600))\t10",
+            "SESS:claudeCode\t-opt-apps-web\tsessnan\tnan\t10",
+            "SESS:claudeCode\t-opt-apps-web\tsessskew\t\(Int(now.timeIntervalSince1970 + 30))\t10",
+        ]
+        let sessions = EcosystemTelemetry.parseAgents(lines, collectedAt: now)
+        #expect(sessions.map(\.sessionLabel) == ["sessskew"])
+    }
+}

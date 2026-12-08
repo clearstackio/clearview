@@ -145,6 +145,18 @@ struct SavingTests {
         }
         let rotation = HostKeyObservation(endpoint: web, fingerprint: "SHA256:new", replacing: "SHA256:old")
         #expect(try HostConfigStore.applying(stored, editing: stored, confirming: [rotation], to: [stored])[0].confirmedFingerprint == "SHA256:new")
+
+        // Moved to another address (keeping the old pin), then back after the old address rotated its key: the
+        // rotation replaces the saved pin for that address, the same baseline the connection test used.
+        var moved = stored
+        moved.hostname = "web-02.example.net"
+        var back = moved
+        back.hostname = web.host
+        #expect(back.confirmedFingerprint == "SHA256:old") // what a test of this draft checks against
+        #expect(try HostConfigStore.applying(back, editing: moved, confirming: [rotation], to: [moved])[0].confirmedFingerprint == "SHA256:new")
+        #expect(throws: HostCommitError.staleConfirmation) {
+            try HostConfigStore.applying(back, editing: moved, confirming: [observed], to: [moved])
+        }
     }
 
     @Test("An edit started before a newer change is refused, so it cannot switch agents back on")
@@ -355,6 +367,25 @@ struct KeyTests {
 @Suite("Privacy")
 struct PrivacyTests {
     private let caps = HostCapabilities(hasDocker: true, hasPortProbe: true, agentHarnesses: [.claudeCode, .codex])
+
+    @Test("The widget's store reads the app's snapshot and never creates or writes anything")
+    func widgetReaderIsReadOnly() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cv-widget-\(UUID().uuidString)")
+        let missing = dir.appendingPathComponent("not-made")
+        let snapshot = WidgetSnapshot(rows: [.init(id: UUID(), name: "web", status: .online, cpuPercent: 1,
+                                                   memPercent: 2, diskPercent: 3, runningContainers: 0)])
+        WidgetSnapshotStore.reader(directory: missing).write(snapshot)
+        #expect(!FileManager.default.fileExists(atPath: missing.path))
+
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let reader = WidgetSnapshotStore.reader(directory: dir)
+        #expect(reader.read() == nil)
+        reader.write(snapshot)
+        #expect(reader.read() == nil)
+        WidgetSnapshotStore(directory: dir).write(snapshot)
+        #expect(reader.read()?.rows.map(\.name) == ["web"])
+    }
 
     @Test("With agents off, discovery and probe scripts carry no agent or MCP lines")
     func scriptsWithAgentsOff() {

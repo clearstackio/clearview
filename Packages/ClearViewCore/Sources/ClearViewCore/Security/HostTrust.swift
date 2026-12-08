@@ -15,6 +15,11 @@ public struct HostEndpoint: Hashable, Sendable, Codable, CustomStringConvertible
 
     public var description: String { "\(host):\(port)" }
 
+    /// The port typed in a form: a whole number from 1 to 65535, or nil. Never a silent default.
+    public static func port(from text: String) -> Int? {
+        Int(text.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { (1...65_535).contains($0) ? $0 : nil }
+    }
+
     /// How OpenSSH writes this endpoint in known_hosts.
     var knownHostsName: String { port == 22 ? host : "[\(host)]:\(port)" }
 }

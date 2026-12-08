@@ -452,7 +452,7 @@ struct ClearViewCoreTests {
             "VMS": [
                 "ENG:Incus\tactive\t1",
                 "ENG:Colima\trunning\t1",
-                "INCUS:ubuntu-dev,RUNNING,10.142.0.18 (eth0),CONTAINER",
+                "INCUS:ubuntu-dev,RUNNING,192.0.2.18 (eth0),CONTAINER",
                 "COLIMA:default Running aarch64 6 12GiB 100GiB"
             ],
             "PORTS": [

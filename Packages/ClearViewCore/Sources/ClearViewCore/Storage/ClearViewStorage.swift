@@ -19,13 +19,15 @@ public enum ClearViewContainer {
         return dir
     }
 
-    /// The App Group directory, or nil for unsigned builds (no team prefix) and tests.
-    public static func sharedDirectory(groupIdentifier: String? = Bundle.main.object(forInfoDictionaryKey: appGroupInfoKey) as? String) -> URL? {
+    /// The App Group directory, or nil for unsigned builds (no team prefix) and tests. Only the app creates it
+    /// (`create`); the widget reads, and never creates or changes anything there.
+    public static func sharedDirectory(groupIdentifier: String? = Bundle.main.object(forInfoDictionaryKey: appGroupInfoKey) as? String,
+                                       create: Bool = true) -> URL? {
         guard let id = groupIdentifier, !id.isEmpty, !id.hasPrefix("io."), !id.hasPrefix("$("),
               let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id)
         else { return nil }
         let dir = url.appendingPathComponent("ClearView", isDirectory: true)
-        ensureDirectory(dir)
+        if create { ensureDirectory(dir) }
         return dir
     }
 
@@ -126,6 +128,7 @@ public enum HostCommitError: Error, LocalizedError, Sendable, Equatable {
     case observationForOtherServer
     case staleConfirmation
     case staleEdit
+    case invalidPort
 
     public var errorDescription: String? {
         switch self {
@@ -135,6 +138,8 @@ public enum HostCommitError: Error, LocalizedError, Sendable, Equatable {
             return "This server's key changed again since you checked it. Test the connection again."
         case .staleEdit:
             return "This server was changed somewhere else while you were editing it. Close this window and open it again."
+        case .invalidPort:
+            return "A port must be a whole number from 1 to 65535."
         }
     }
 }
@@ -145,10 +150,20 @@ public extension HostConfigStore {
     /// change. A draft can never bring its own pins: each hop's pin (the server's, and the jump host's) is either
     /// the stored record's, or a confirmed observation for that hop, and only if the record's current confirmed
     /// key for that hop is still the one the observation replaces. At most one observation per hop.
-    static func applying(_ draft: HostConfig, editing base: HostConfig? = nil, confirming observations: [HostKeyObservation],
-                         to hosts: [HostConfig]) throws -> [HostConfig] {
+    /// `duplicating` is the server a new one was copied from, as the copy's window saw it. Compare-and-set like an
+    /// edit: the stored record must still be exactly that, so the copy was tested against the jump pin it saves.
+    /// Its jump host's pin is kept while the copy uses the same jump address and port (the same machine), and
+    /// comes from the stored record, never from the draft.
+    static func applying(_ draft: HostConfig, editing base: HostConfig? = nil, duplicating source: HostConfig? = nil,
+                         confirming observations: [HostKeyObservation], to hosts: [HostConfig]) throws -> [HostConfig] {
         let existing = hosts.first { $0.id == draft.id }
         guard existing == base else { throw HostCommitError.staleEdit }
+        let storedSource = source.flatMap { source in hosts.first { $0.id == source.id } }
+        if let source, existing == nil {
+            guard storedSource == source else { throw HostCommitError.staleEdit }
+        }
+        let ports = [draft.port] + (draft.jump.map { [$0.port] } ?? [])
+        guard ports.allSatisfy({ (1...65_535).contains($0) }) else { throw HostCommitError.invalidPort }
         guard Set(observations.map(\.role)).count == observations.count else { throw HostCommitError.observationForOtherServer }
         for observation in observations where !observation.matches(draft) {
             throw HostCommitError.observationForOtherServer
@@ -156,20 +171,21 @@ public extension HostConfigStore {
         var host = draft
         let server = observations.first { $0.role == .server }
         if let server {
-            let current = existing?.endpoint == draft.endpoint ? existing?.confirmedFingerprint : nil
+            // The saved pin counts for the address it was confirmed for, as in a connection test of this draft.
+            let current = existing?.hostKeyPin.flatMap { $0.endpoint == draft.endpoint ? $0.fingerprint : nil }
             guard current == server.replacing else { throw HostCommitError.staleConfirmation }
             host.hostKeyPin = HostKeyPin(endpoint: draft.endpoint, fingerprint: server.fingerprint)
         } else {
             host.hostKeyPin = existing?.hostKeyPin
         }
         if var jump = host.jump {
-            let saved = existing?.jump
+            let baseline = Self.jumpPinBaseline(for: jump, editing: existing, duplicating: existing == nil ? storedSource : nil)
             if let observation = observations.first(where: { $0.role == .jump }) {
-                let current = saved?.endpoint == jump.endpoint ? saved?.confirmedFingerprint : nil
+                let current = baseline?.endpoint == jump.endpoint ? baseline?.fingerprint : nil
                 guard current == observation.replacing else { throw HostCommitError.staleConfirmation }
                 jump.hostKeyPin = HostKeyPin(endpoint: jump.endpoint, fingerprint: observation.fingerprint)
             } else {
-                jump.hostKeyPin = saved?.hostKeyPin
+                jump.hostKeyPin = baseline
             }
             host.jump = jump
         }
@@ -182,10 +198,19 @@ public extension HostConfigStore {
         return next
     }
 
+    /// The jump host pin a draft's jump host starts from: the edited server's saved pin, or the duplicated server's
+    /// while the copy uses the same jump address and port. The sheet tests with this same pin, so a test and the
+    /// save it allows agree. Never the draft's own pin.
+    static func jumpPinBaseline(for jump: JumpHost, editing existing: HostConfig?, duplicating source: HostConfig?) -> HostKeyPin? {
+        if let existing { return existing.jump?.hostKeyPin }
+        guard let sourceJump = source?.jump, sourceJump.endpoint == jump.endpoint else { return nil }
+        return sourceJump.hostKeyPin
+    }
+
     /// Applies and saves in one step. Returns the new list only if it was written.
-    func commit(_ draft: HostConfig, editing base: HostConfig? = nil, confirming observations: [HostKeyObservation],
-                to hosts: [HostConfig]) throws -> [HostConfig] {
-        let next = try Self.applying(draft, editing: base, confirming: observations, to: hosts)
+    func commit(_ draft: HostConfig, editing base: HostConfig? = nil, duplicating source: HostConfig? = nil,
+                confirming observations: [HostKeyObservation], to hosts: [HostConfig]) throws -> [HostConfig] {
+        let next = try Self.applying(draft, editing: base, duplicating: source, confirming: observations, to: hosts)
         try save(next)
         return next
     }
@@ -290,16 +315,31 @@ public actor HistoryRingStore {
 
 public final class WidgetSnapshotStore: @unchecked Sendable {
     private let directory: URL?
+    private let readOnly: Bool
 
     /// `directory` nil means no shared container (unsigned build): writes are skipped, reads return nil.
     public init(directory: URL? = ClearViewContainer.sharedDirectory()) {
         self.directory = directory
+        self.readOnly = false
     }
+
+    private init(readingFrom directory: URL?) {
+        self.directory = directory
+        self.readOnly = true
+    }
+
+    /// The widget's store: reads the snapshot, never creates the folder or writes anything.
+    public static func reader(directory: URL? = ClearViewContainer.sharedDirectory(create: false)) -> WidgetSnapshotStore {
+        WidgetSnapshotStore(readingFrom: directory)
+    }
+
+    /// False for unsigned builds: there is no App Group folder to read or write.
+    public var hasSharedFolder: Bool { directory != nil }
 
     private var fileURL: URL? { directory?.appendingPathComponent("widget_snapshot.json") }
 
     public func write(_ snapshot: WidgetSnapshot) {
-        guard let fileURL, let data = try? TolerantJSON.encoder().encode(snapshot) else { return }
+        guard !readOnly, let fileURL, let data = try? TolerantJSON.encoder().encode(snapshot) else { return }
         try? data.write(to: fileURL, options: .atomic)
     }
 

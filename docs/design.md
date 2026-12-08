@@ -76,5 +76,6 @@ port in muted italics with a "?" (a guess), else "listen".
 - **Small:** servers online (`3/4`), running containers and the update time.
 - **Medium:** up to 4 servers (status, name, CPU, RAM, disk) and the update time.
 - **Large:** up to 6 servers with a memory bar and the update time.
-- Unsigned builds have no shared App Group: the widget says "Open ClearView".
+- With no snapshot yet, every widget size says "Open ClearView"; unsigned builds (no App Group) add that the
+  widget needs a signed build. The widget only reads the App Group folder; the app creates it.
 - Supports `.fullColor`, `.accented` (`.widgetAccentable()`) and `.vibrant` rendering.

@@ -775,3 +775,35 @@ struct HandshakeTests {
         #expect(impostorExec.commands.isEmpty)
     }
 }
+
+@Suite("One running copy")
+struct SingleInstanceLockTests {
+    @Test("A second copy cannot take the lock until the first lets it go")
+    func secondCopyRefused() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cv-lock-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var first: SingleInstanceLock? = Self.lock(SingleInstanceLock.acquire(in: dir))
+        #expect(first != nil)
+        guard case .heldByAnotherCopy = SingleInstanceLock.acquire(in: dir) else {
+            Issue.record("a second copy took the lock")
+            return
+        }
+        first = nil
+        #expect(Self.lock(SingleInstanceLock.acquire(in: dir)) != nil)
+    }
+
+    @Test("A folder the lock cannot be made in is reported as unavailable, not as another copy")
+    func unwritableFolder() {
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent("cv-none-\(UUID().uuidString)/deeper")
+        guard case .unavailable = SingleInstanceLock.acquire(in: missing) else {
+            Issue.record("expected unavailable")
+            return
+        }
+    }
+
+    private static func lock(_ outcome: SingleInstanceLock.Outcome) -> SingleInstanceLock? {
+        if case .acquired(let lock) = outcome { return lock }
+        return nil
+    }
+}

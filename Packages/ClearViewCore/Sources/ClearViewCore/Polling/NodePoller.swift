@@ -103,18 +103,27 @@ public actor NodePoller {
 
     /// Tests a draft server under a throwaway id, so testing never touches a live pooled session.
     /// A test never collects AI-agent details.
-    public func testConnection(host: HostConfig) async -> ConnectionTest {
+    /// Tests a draft. `testID` names this test's fence: bumping it (`ConnectionFences.bump(testID)`) when the draft
+    /// changes or its window closes stops the test before its next step, so an abandoned test sends nothing more.
+    /// `stamp` is the fence the caller read when it started the test, before any await, so a cancel that comes
+    /// before this actor runs still counts; nil reads it now.
+    public func testConnection(host: HostConfig, testID: UUID = UUID(), stamp: ConnectionFences.Stamp? = nil) async -> ConnectionTest {
         let draft = HostConfig(
-            displayName: host.displayName, group: host.group, hostname: host.hostname, port: host.port,
+            id: testID, displayName: host.displayName, group: host.group, hostname: host.hostname, port: host.port,
             username: host.username, signIn: host.signIn, hostKeyPin: host.hostKeyPin,
             collectDockerStats: host.collectDockerStats, collectAgents: false, thresholds: host.thresholds,
             jump: host.jump
         )
         let test: ConnectionTest
         do {
-            let snap = try await probe(draft, displayAs: host, generation: nil, includeAgents: false, previous: nil,
+            let snap = try await probe(draft, displayAs: host, generation: stamp ?? fences.current(testID), includeAgents: false, previous: nil,
                                        cachedOS: nil, cachedCaps: nil, dockerStats: draft.collectDockerStats).snapshot
             test = ConnectionTest(snapshot: snap)
+        } catch SSHTransportError.superseded {
+            // The draft changed (its result is discarded) or the network changed while it was being tested.
+            test = ConnectionTest(snapshot: .errorSnapshot(hostID: host.id, status: .offline,
+                                                           message: "The test was interrupted. Test again."),
+                                  error: .superseded)
         } catch SSHTransportError.hostKeyNotTrusted(let observation) {
             let error = SSHTransportError.hostKeyNotTrusted(observation)
             test = ConnectionTest(snapshot: Self.errorSnapshot(error, for: host), observation: observation, error: error)

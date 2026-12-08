@@ -197,6 +197,14 @@ public struct HostConfig: Codable, Sendable, Identifiable, Hashable {
         try c.encodeIfPresent(jump, forKey: .jump)
     }
 
+    /// Whether `other` reaches the same account on the same machine, by the same route: address, port, user and
+    /// jump host. An edit that changes any of these is a new destination, and the AI-agent opt-in, given for the
+    /// old one, is switched off (docs/signin-privacy.md, "Privacy").
+    public func sameDestination(as other: HostConfig) -> Bool {
+        endpoint == other.endpoint && username == other.username
+            && jump?.endpoint == other.jump?.endpoint && jump?.username == other.jump?.username
+    }
+
     /// The key files this server signs in with: its own, and the jump host's when that differs.
     public var keyFilePaths: [String] {
         var paths: [String] = []

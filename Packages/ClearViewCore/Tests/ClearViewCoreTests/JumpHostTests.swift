@@ -204,6 +204,24 @@ struct JumpHostSavingTests {
         #expect(throws: HostCommitError.invalidPort) { try HostConfigStore.applying(jump, confirming: [], to: []) }
     }
 
+    @Test("A new address, port, user or jump host is a new destination; a new name is not")
+    func sameDestination() {
+        let host = draft()
+        var renamed = host
+        renamed.displayName = "renamed"
+        renamed.group = "Other"
+        #expect(renamed.sameDestination(as: host))
+        let changes: [(inout HostConfig) -> Void] = [
+            { $0.hostname = "192.0.2.99" }, { $0.port = 2222 }, { $0.username = "root" },
+            { $0.jump?.hostname = "bastion-2.example.net" }, { $0.jump?.username = "other" }, { $0.jump = nil },
+        ]
+        for change in changes.indices {
+            var moved = host
+            changes[change](&moved)
+            #expect(!moved.sameDestination(as: host))
+        }
+    }
+
     @Test("The key files a server uses include its jump host's, once")
     func keyFilePaths() {
         var host = draft()
@@ -234,6 +252,39 @@ struct JumpHostSavingTests {
         let poller = NodePoller(transport: recorder, historyStore: HistoryRingStore(baseDirectory: dir))
         _ = await poller.testConnection(host: draft())
         #expect(await recorder.seen.first?.jump == draft().jump)
+    }
+
+    @Test("An abandoned connection test sends nothing after its fence is bumped")
+    func abandonedTestStops() async throws {
+        /// Answers the OS question, then bumps the test's fence as if the sheet closed, then records later commands.
+        actor Abandoning: SSHTransport {
+            let fences: ConnectionFences
+            var commands = 0
+            init(fences: ConnectionFences) { self.fences = fences }
+            func execute(command: String, on host: HostConfig, timeout: TimeInterval, fence: ConnectionFences.Stamp?) async throws -> SSHProbeResult {
+                commands += 1
+                guard fence == fences.current(host.id) else { throw SSHTransportError.superseded }
+                fences.bump(host.id)
+                return SSHProbeResult(output: "OS:Linux", latencyMs: 1)
+            }
+            func disconnect(hostID: UUID) async {}
+            func disconnectAll() async {}
+        }
+        let dir = try tempDirectory("abandoned")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fences = ConnectionFences()
+        let transport = Abandoning(fences: fences)
+        let poller = NodePoller(transport: transport, historyStore: HistoryRingStore(baseDirectory: dir), fences: fences)
+        let result = await poller.testConnection(host: draft(), testID: UUID())
+        #expect(await transport.commands == 1) // the OS question only; capability and probe scripts never went out
+        #expect(result.snapshot.status.isReachable == false)
+
+        // Cancelled before the poller ran: the caller's stamp is already stale, so not even the first command goes.
+        let testID = UUID()
+        let stamp = fences.current(testID)
+        fences.bump(testID)
+        _ = await poller.testConnection(host: draft(), testID: testID, stamp: stamp)
+        #expect(await transport.commands == 1)
     }
 }
 

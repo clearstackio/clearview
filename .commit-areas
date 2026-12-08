@@ -1,0 +1,11 @@
+# Areas for commit headers, type(area): Subject (porchwright-skills, pw-commit-message).
+# One per line: the area, spaces, what it covers. deps, ci, docs and tooling are in every PorchWright repository.
+app          The macOS app: main window, menu bar, settings, sign-in screens (App/)
+core         Collecting, SSH, trust and storage in ClearViewCore (Packages/ClearViewCore/)
+widget       The desktop widgets (WidgetExtension/)
+release      Building, signing, notarizing and updates (scripts/, project.yml signing, Sparkle)
+site         The home page (site/)
+deps         Dependency and image pin updates
+ci           CI pipelines and jobs
+docs         Documentation about no single area (README, AGENTS.md, guides, handoffs)
+tooling      Developer and test machinery with no area of its own

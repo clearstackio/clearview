@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# Install the PorchWright agent skills (porchwright-skills) and wire this repository's commit-msg hook.
+# Copied from porchwright-skills templates/setup-skills; change it there. Safe to rerun; offline it warns and continues.
+#   bin/setup-skills          clone or update porchwright-skills beside this repository, install, wire the hook
+#   bin/setup-skills --check  exit 0 only when everything is in place
+# PW_SKILLS_DIR picks another checkout; PW_SKILLS_URL another origin.
+set -euo pipefail
+
+check=no
+case "${1:-}" in
+  "") ;;
+  --check) check=yes ;;
+  *) echo "usage: bin/setup-skills [--check]" >&2; exit 2 ;;
+esac
+url=${PW_SKILLS_URL:-https://github.com/clearstackio/porchwright-skills.git}
+case "$url" in
+  https://* | http://* | /*) ;;
+  *) echo "setup-skills: PW_SKILLS_URL must be an http or https URL, or an absolute local path, not ssh" >&2; exit 2 ;;
+esac
+redact() { printf '%s' "$1" | sed -E 's#://[^/@]*@#://***@#; s#[?].*##'; } # never print a credential
+[ -n "${PW_SKILLS_URL:-}" ] && echo "porchwright-skills: using origin $(redact "$url") (PW_SKILLS_URL)"
+repo=$(git rev-parse --show-toplevel)
+# Network git never prompts: stored credentials (a credential helper) work; a password prompt or a sign-in window
+# would hang setup. git's own transport policy (protocol.*.allow, GIT_ALLOW_PROTOCOL) stays in force.
+remote_git() { GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true GCM_INTERACTIVE=false git -c core.askPass=true "$@" </dev/null; }
+# True when the URL git will actually use, after any url.insteadOf rewrite, is http(s) or local: never ssh, which can
+# ask for a passphrase on the terminal. Arguments: git -C options, then the remote (a URL or "origin").
+safe_transport() {
+  local effective
+  effective=$(git "$@" 2>/dev/null) || return 1
+  case "$effective" in
+    https://* | http://* | /* | file://*) return 0 ;;
+    *) echo "setup-skills: the origin resolves to $(redact "$effective") (a url.insteadOf rewrite?); only http(s) or local origins are used" >&2
+       return 1 ;;
+  esac
+}
+
+lock="$HOME/.cache/porchwright-skills.lock"
+mkdir -p "$HOME/.cache"
+tries=0
+until mkdir "$lock" 2>/dev/null; do
+  tries=$((tries + 1))
+  if [ "$tries" -gt 120 ]; then
+    echo "setup-skills: another setup has held $lock for 2 minutes; if none is running, remove it and rerun" >&2
+    exit 1
+  fi
+  sleep 1
+done
+trap 'rmdir "$lock"' EXIT
+
+# 1. Find the checkout: PW_SKILLS_DIR, the one the installed skill links into, or porchwright-skills beside the main
+#    checkout (the directory holding the common git directory, the same for every worktree).
+link="$HOME/.claude/skills/pw-commit-message"
+if [ -n "${PW_SKILLS_DIR:-}" ]; then
+  dir=$PW_SKILLS_DIR
+elif [ -L "$link" ] && [ -d "$link" ]; then
+  dir=$(cd -P "$link/../.." && pwd -P)
+else
+  common=$(cd "$(git rev-parse --path-format=absolute --git-common-dir)" && pwd -P)
+  dir="$(dirname "$(dirname "$common")")/porchwright-skills"
+fi
+
+# 2. Verify it before running anything from it.
+verify() {
+  local top origin
+  top=$(cd "$dir" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null) || top=
+  [ -n "$top" ] && [ "$(cd "$top" && pwd -P)" = "$(cd "$dir" && pwd -P)" ] || {
+    echo "setup-skills: $dir is not a porchwright-skills checkout; not used" >&2; exit 1; }
+  origin=$(git -C "$dir" remote get-url origin 2>/dev/null || true)
+  [ "$origin" = "$url" ] || {
+    echo "setup-skills: $dir has origin '$(redact "$origin")', not $(redact "$url"); not used" >&2; exit 1; }
+  dir=$(cd "$dir" && pwd -P)
+}
+
+if [ -e "$dir" ]; then
+  verify
+  # 3. Update a clean master; anything else is the developer's working copy, used as it is.
+  if [ "$check" = no ]; then
+    branch=$(git -C "$dir" symbolic-ref --short -q HEAD || true)
+    status=$(git -C "$dir" status --porcelain 2>/dev/null) || status="unknown"
+    if [ "$branch" = master ] && [ -z "$status" ]; then
+      if ! safe_transport -C "$dir" ls-remote --get-url origin || ! remote_git -C "$dir" fetch -q origin master 2>/dev/null; then
+        echo "setup-skills: warning: could not fetch porchwright-skills (offline?); using it as it is" >&2
+      elif ! git -C "$dir" merge -q --ff-only --no-overwrite-ignore FETCH_HEAD 2>/dev/null; then
+        echo "setup-skills: warning: porchwright-skills could not fast-forward (it has diverged from origin, or the" >&2
+        echo "  update would overwrite a local file); not updated" >&2
+      fi
+    else
+      echo "setup-skills: notice: $dir is on '${branch:-a detached HEAD}' or has local changes; using it as it is"
+    fi
+  fi
+elif [ "$check" = yes ]; then
+  echo "porchwright-skills is NOT installed ($dir is missing)"
+  exit 1
+else
+  # 4. Clone it when missing; a failed clone does not stop the repository's setup.
+  if ! safe_transport ls-remote --get-url "$url" || ! remote_git clone -q "$url" "$dir" 2>/dev/null; then
+    echo "porchwright-skills is NOT installed: agent skills and the commit-msg hook are missing." >&2
+    if [ -n "${PW_SKILLS_URL:-}" ]; then
+      echo "  Check PW_SKILLS_URL and your access to that origin, then rerun bin/setup-skills." >&2
+    else
+      echo "  Rerun bin/setup-skills when online and signed in to GitHub (private repository: gh auth login, then gh auth setup-git)." >&2
+    fi
+    exit 0
+  fi
+  verify
+fi
+
+# 5. Install and wire this repository.
+# Not exec: the lock is released on exit.
+if [ "$check" = yes ]; then
+  "$dir/bin/setup-repo" --check "$repo"
+else
+  "$dir/bin/setup-repo" "$repo"
+fi

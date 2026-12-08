@@ -1,0 +1,32 @@
+# Generated: XcodeGen writes the project (scripts/generate-project.sh); builds write the rest.
+/ClearView.xcodeproj/
+/build/
+/DerivedData/
+.build/
+.swiftpm/
+xcuserdata/
+*.xcuserstate
+*.xcarchive
+*.dSYM
+*.dSYM.zip
+*.dmg
+*.pkg
+.DS_Store
+
+# Keys, certificates and local settings never belong here.
+.env
+.env.*
+*.p12
+*.p8
+*.pem
+*.key
+*.cer
+*.mobileprovision
+*.provisionprofile
+id_rsa
+id_ecdsa
+id_ed25519
+id_dsa
+
+# Private notes, never committed
+docs/launch.md

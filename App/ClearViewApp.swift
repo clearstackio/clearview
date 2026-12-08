@@ -12,6 +12,13 @@ struct ClearViewApp: App {
     /// One running copy per user (docs/decisions.md). A second copy shows the running one and quits before it
     /// reads or writes anything, Sparkle included. If the lock cannot be taken at all, the app runs and says so.
     init() {
+        #if DEBUG
+        if let scene = DemoMode.scene {
+            _store = State(initialValue: DemoMode.makeStore(scene))
+            updater = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
+            return
+        }
+        #endif
         var lock: SingleInstanceLock?
         var problem: String?
         switch SingleInstanceLock.acquire() {
@@ -37,11 +44,36 @@ struct ClearViewApp: App {
         updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
     }
 
+    /// False only in the demo build (DemoMode): no menu bar item and no Settings.
+    private var showsMenuBarItem: Bool {
+        #if DEBUG
+        DemoMode.scene == nil
+        #else
+        true
+        #endif
+    }
+
+    @ViewBuilder private var mainContent: some View {
+        #if DEBUG
+        if DemoMode.scene == .menu {
+            MenuBarPopoverView(store: store)
+        } else {
+            MainContentView(store: store).frame(minWidth: 780, minHeight: 520)
+        }
+        #else
+        MainContentView(store: store).frame(minWidth: 780, minHeight: 520)
+        #endif
+    }
+
     var body: some Scene {
         Window("ClearView", id: "main") {
-            MainContentView(store: store)
-                .frame(minWidth: 780, minHeight: 520)
-                .onAppear { store.applyAppearance() }
+            mainContent
+                .onAppear {
+                    store.applyAppearance()
+                    #if DEBUG
+                    if DemoMode.scene != nil { DemoMode.arrange() }
+                    #endif
+                }
                 .sheet(item: $store.nodeSheet) { mode in
                     AddEditNodeSheet(store: store, mode: mode)
                 }
@@ -62,7 +94,7 @@ struct ClearViewApp: App {
             }
         }
 
-        MenuBarExtra {
+        MenuBarExtra(isInserted: .constant(showsMenuBarItem)) {
             MenuBarPopoverView(store: store)
         } label: {
             HStack(spacing: 4) {
@@ -74,7 +106,8 @@ struct ClearViewApp: App {
         .menuBarExtraStyle(.window)
 
         Settings {
-            SettingsView(store: store, updater: updater.updater)
+            // The demo has no settings: nothing in it may change the Mac (Open at login, the ClearView key).
+            if showsMenuBarItem { SettingsView(store: store, updater: updater.updater) }
         }
     }
 }

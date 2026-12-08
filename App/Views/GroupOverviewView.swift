@@ -97,6 +97,9 @@ struct GroupOverviewView: View {
     var body: some View {
         VStack(spacing: 0) {
             identityBar
+                #if DEBUG
+                .onAppear { if let tab = store.demoOverviewTab { topTab = tab } }
+                #endif
             Divider()
 
             if hosts.isEmpty {

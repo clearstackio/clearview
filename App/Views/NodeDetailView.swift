@@ -62,6 +62,9 @@ struct NodeDetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             identityBar
+                #if DEBUG
+                .onAppear { if let tab = store.demoNodeTab { activeTab = tab } }
+                #endif
             Divider()
 
             HStack(spacing: 0) {
@@ -192,10 +195,7 @@ struct NodeDetailView: View {
 
                 HStack(spacing: 10) {
                     Text(host.connectionString)
-                        .onTapGesture {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(host.connectionString, forType: .string)
-                        }
+                        .onTapGesture { store.copyToPasteboard(host.connectionString) }
                         .help("Click to copy SSH target")
                     Text("·")
                     Text(ClearViewFormat.uptime(snapshot?.uptimeSeconds))

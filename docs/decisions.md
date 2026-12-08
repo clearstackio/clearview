@@ -109,6 +109,11 @@ in [signin-privacy.md](signin-privacy.md) (sign-in, trust, privacy, widget) and
 - **Local programs leave nothing behind** (2026-12-08): the This Mac script and `ssh -G` run through
   `BoundedProcess`, in their own process group, which is killed at the deadline, on too much output, or when the
   program ends.
+- **Demo mode for screenshots and the launch video** (2026-12-08): Debug builds only (`DemoMode`, launch
+  flag `-ClearViewDemo <scene>`) show the preview fixtures, example.net servers with no SSH and no This Mac
+  data, in a throwaway folder, without the instance lock or Sparkle. `scripts/launch-media/make.sh` drives
+  it: README screenshots in `assets/screenshots/`, a 29-second 1080p video in `build/launch/`. The app
+  drives itself, so no Accessibility permission is needed, only Screen Recording.
 
 ## Open work
 

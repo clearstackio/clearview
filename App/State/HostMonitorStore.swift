@@ -18,6 +18,11 @@ public final class HostMonitorStore {
     public var histories: [UUID: NodeHistory] = [:]
 
     public var selection: SidebarSelectionMode = .allNodes
+    #if DEBUG
+    /// Demo mode (`DemoMode`): the tab a screen opens on.
+    var demoNodeTab: NodeDetailTab?
+    var demoOverviewTab: OverviewTopTab?
+    #endif
     public var selectedHostIDs: Set<UUID> = []
 
     // Selectable polling controls
@@ -92,7 +97,11 @@ public final class HostMonitorStore {
     private let historyStore: HistoryRingStore
     private let widgetStore: WidgetSnapshotStore
     private let passphrases = PassphraseCache()
-    public let clearViewKey = ClearViewKeyStore()
+    private let publishesWidget: Bool
+    /// A store that never connects (previews, the Debug demo): it does not poll, check key files, unlock keys or
+    /// read ~/.ssh/config, however it is asked to.
+    public let isOffline: Bool
+    public let clearViewKey: ClearViewKeyStore
     private let poller: NodePoller
     /// The live agents setting, read by the poller when it builds each command.
     private let agentSwitches = AgentSwitches()
@@ -127,8 +136,9 @@ public final class HostMonitorStore {
     /// Held for the app's lifetime: this is the one running copy allowed to poll and write.
     private let instanceLock: SingleInstanceLock?
 
-    /// `startPolling: false` (previews) keeps every file in a throwaway folder and writes no widget snapshot, so
-    /// editing a preview can never overwrite the real `hosts.json`. The running app passes the instance lock.
+    /// `startPolling: false` (previews and the Debug demo) keeps every file, the ClearView key included, in a
+    /// throwaway folder, writes no widget snapshot and never connects: editing a preview or pressing Refresh in
+    /// the demo cannot touch the real `hosts.json`, key or servers. The running app passes the instance lock.
     public init(startPolling: Bool = true, instanceLock: SingleInstanceLock? = nil, launchProblem: String? = nil) {
         self.instanceLock = instanceLock
         self.saveProblem = launchProblem
@@ -137,7 +147,12 @@ public final class HostMonitorStore {
         self.configStore = HostConfigStore(baseDirectory: scratch)
         self.historyStore = HistoryRingStore(baseDirectory: scratch)
         self.widgetStore = startPolling ? WidgetSnapshotStore() : WidgetSnapshotStore(directory: nil)
-        let transport = CitadelSSHConnectionPool(passphrases: passphrases, clearViewKey: clearViewKey, fences: fences)
+        self.publishesWidget = startPolling
+        self.isOffline = !startPolling
+        self.clearViewKey = ClearViewKeyStore(baseDirectory: scratch)
+        let transport: SSHTransport = startPolling
+            ? CitadelSSHConnectionPool(passphrases: passphrases, clearViewKey: clearViewKey, fences: fences)
+            : OfflineTransport()
         self.poller = NodePoller(transport: transport, historyStore: historyStore, agents: agentSwitches, fences: fences)
 
         guard startPolling else { return }
@@ -364,7 +379,7 @@ public final class HostMonitorStore {
 
     /// Runs only on the poll chain. An automatic poll whose refresh was switched off while it waited sends nothing.
     private func runPoll(force: Bool) async {
-        guard !hosts.isEmpty, force || cadence != nil else { return }
+        guard !isOffline, !hosts.isEmpty, force || cadence != nil else { return }
         askForPassphraseIfNeeded()
         pollCounter += 1
         let pollNumber = pollCounter
@@ -403,6 +418,7 @@ public final class HostMonitorStore {
     /// Writes the widget snapshot from the app's current state (never from a poll batch), so a late poll cannot
     /// bring back a deleted host or an old name. Reloads the widget on change, otherwise at most every 15 min.
     private func publishWidget(reload: Bool) {
+        guard publishesWidget else { return }
         widgetStore.write(WidgetSnapshot(hosts: hosts, snapshots: snapshots))
         let now = Date()
         if reload || now.timeIntervalSince(lastWidgetReloadAt) >= 15 * 60 {
@@ -505,7 +521,7 @@ public final class HostMonitorStore {
 
     /// Asks once per session for the passphrase of each locked key file the servers use, one at a time.
     private func askForPassphraseIfNeeded() {
-        guard pendingUnlock == nil else { return }
+        guard !isOffline, pendingUnlock == nil else { return }
         let locked = keyFilesInUse.filter { !declinedUnlocks.contains($0) && SSHKeyFile.isLocked(path: $0) }
         Task {
             for path in locked where await passphrases.passphrase(for: path) == nil {
@@ -517,6 +533,7 @@ public final class HostMonitorStore {
 
     /// Checks the passphrase against the file; remembers it for this session only if it works.
     public func unlock(path: String, passphrase: String) async throws {
+        guard !isOffline else { pendingUnlock = nil; return }
         try await Self.checkPassphrase(path: path, passphrase: passphrase)
         await passphrases.remember(passphrase, for: path)
         pendingUnlock = nil
@@ -525,6 +542,7 @@ public final class HostMonitorStore {
     }
 
     public func unlockForDraft(path: String, passphrase: String) async throws {
+        guard !isOffline else { return }
         try await Self.checkPassphrase(path: path, passphrase: passphrase)
         await passphrases.remember(passphrase, for: path)
     }
@@ -556,6 +574,7 @@ public final class HostMonitorStore {
     }
 
     public func copyToPasteboard(_ text: String) {
+        guard !isOffline else { return } // a preview or the demo leaves the person's clipboard alone
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }
@@ -574,4 +593,15 @@ public enum NodeSheet: Identifiable {
         case .duplicate(let host): return "duplicate-\(host.id)"
         }
     }
+}
+
+/// The transport of a store that never connects (previews, the Debug demo): every command fails at once, before
+/// any key file or known_hosts is read.
+private struct OfflineTransport: SSHTransport {
+    func execute(command: String, on host: HostConfig, timeout: TimeInterval,
+                 fence: ConnectionFences.Stamp?) async throws -> SSHProbeResult {
+        throw SSHTransportError.connectionFailed("This copy shows example data and does not connect.")
+    }
+    func disconnect(hostID: UUID) async {}
+    func disconnectAll() async {}
 }

@@ -112,7 +112,7 @@ struct AddEditNodeSheet: View {
             cancelRunningTest()
         }
         .task {
-            guard case .add = mode else { return }
+            guard case .add = mode, !store.isOffline else { return } // a preview or the demo never runs ssh -G
             sshConfigHosts = await Task.detached { SSHConfigImporter.importHosts() }.value
         }
         .onChange(of: sameDestinationAsExisting) { wasSame, isSame in
@@ -196,7 +196,7 @@ struct AddEditNodeSheet: View {
                             Text(SSHPaths.abbreviate(path)).tag(path)
                         }
                     }
-                    Button("Other…", action: chooseKeyFile)
+                    if !store.isOffline { Button("Other…", action: chooseKeyFile) }
                 }
                 Text("ClearView reads this file in place each time it connects. It never copies it or saves its passphrase.")
                     .font(.system(size: 11)).foregroundStyle(ClearViewTheme.secondaryInk)
@@ -422,7 +422,7 @@ struct AddEditNodeSheet: View {
     }
 
     private var keyChoices: [String] {
-        var paths = SSHPaths.keyFiles()
+        var paths = store.isOffline ? [] : SSHPaths.keyFiles() // a preview or the demo lists no real keys
         if !keyPath.isEmpty, !paths.contains(keyPath) { paths.append(keyPath) }
         return paths
     }
@@ -433,7 +433,7 @@ struct AddEditNodeSheet: View {
         clearViewPublicKey = store.clearViewPublicKey
         collectDockerStats = store.collectDockerStatsDefault
         guard let source = existing ?? original.map({ $0.duplicated() }) else {
-            keyPath = SSHPaths.keyFiles().first { $0.hasSuffix("id_ed25519") } ?? ""
+            keyPath = store.isOffline ? "" : SSHPaths.keyFiles().first { $0.hasSuffix("id_ed25519") } ?? ""
             return
         }
         displayName = source.displayName
@@ -482,6 +482,7 @@ struct AddEditNodeSheet: View {
     }
 
     private func chooseKeyFile() {
+        guard !store.isOffline else { return } // a preview or the demo never browses ~/.ssh
         let panel = NSOpenPanel()
         panel.title = "Choose an SSH key (ClearView stores only its path)"
         panel.canChooseDirectories = false

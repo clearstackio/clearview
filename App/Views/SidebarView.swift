@@ -326,6 +326,7 @@ struct SidebarView: View {
 
     private func installKeyboardMonitors() {
         removeKeyboardMonitors()
+        guard !store.isOffline else { return } // the demo takes no keys, and holding ⌘ must not change a capture
 
         flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in
             let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)

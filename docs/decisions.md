@@ -51,6 +51,10 @@ in [signin-privacy.md](signin-privacy.md) (sign-in, trust, privacy, widget) and
   status only; the port of an HTTP MCP server is read only to tell whether it is running.
 - **This Mac reads agent files in the app, never in its shell script**, so switching off stops reads not yet
   made.
+- **Refresh off means no automatic probes** (decided 2026-12-08). Only Refresh polls, and choosing Off also ends
+  Live mode; saving a server or a network change sends nothing until then (a poll a network change interrupts
+  runs again). The setting is kept across launches. The app's polls run one at a time, so a Refresh is never
+  skipped by a poll already running.
 - **The widget sees only what it draws**, through a team-prefixed App Group. Unsigned builds show "Open
   ClearView".
 
@@ -121,6 +125,15 @@ in [signin-privacy.md](signin-privacy.md) (sign-in, trust, privacy, widget) and
   and a failed Docker lookup on macOS can suggest adding the user to the docker group. Add a distinct state
   and base permission advice on evidence.
 - Metrics that are missing show as zero in some capacity bars; label probe time as "probe time", not SSH RTT.
+- **Decide:** editing a server's address, port or jump host keeps its AI-agent opt-in (the switch is shown,
+  on, in the sheet that saves the edit). Duplicating resets it. Should a new destination reset it too?
+- The passphrase sheet for a saved key accepts a second Unlock, and Not now, while bcrypt runs; an earlier
+  attempt can still remember the passphrase and close the next prompt. Disable it while an unlock runs.
+- A connection test in the add/edit sheet keeps running after Cancel or a field change, and can still sign in
+  and send the probe to the address that was tested; its result is discarded. Give each draft test its own
+  fence, bumped when the sheet closes or a connection field changes.
+- Settings → Sign-in says a file-backed ClearView key is one "only ClearView can read"; other unsandboxed apps
+  running as the same user can read it too. Say what protects it instead.
 - History is rewritten for every result; batch once per poll. Availability counts samples, and failing hosts
   are sampled less often (backoff).
 - The About tab in Settings shows the licence, the no-warranty notice and the dependencies; it does not yet

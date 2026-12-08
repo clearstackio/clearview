@@ -38,7 +38,9 @@ enforced, so it can be tested without the UI.
    the widget snapshot within one running app; two running copies are not yet prevented (roadmap, Now).
 2. A polling loop asks **`NodePoller`** to poll every server: every 15 s by default (5/30/60 s or off), every
    2 s in Live mode. A manual refresh or a network change (debounced `NWPathMonitor`) polls at once and resets
-   backoff.
+   backoff. The app runs its polls one at a time; a Refresh pressed during a poll runs when that poll ends.
+   With refresh off (which also ends Live mode), only Refresh polls: a network change still closes every
+   session but sends nothing, unless it interrupted a poll.
 3. **`NodePoller`** (actor) polls servers concurrently, one poll per server at a time, with backoff for failing
    servers (5 → 15 → 30 → 60 s). For a remote server it runs, within one deadline: OS detection (once),
    capability discovery (once, cached until a manual refresh) and the probe script for that OS. This Mac is

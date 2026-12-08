@@ -155,7 +155,8 @@ public enum SSHConfigImporter {
         var jump: ImportedJump?
         if let spec = settings.proxyJump {
             guard let target = parseJumpSpec(spec),
-                  let resolved = sshG(target.host, configURL: configURL).map(parseResolved),
+                  // The user and port from ProxyJump go to ssh -G itself, so Match user/port rules see them.
+                  let resolved = sshG(target.host, configURL: configURL, user: target.user, port: target.port).map(parseResolved),
                   resolved.proxyJump == nil, resolved.proxyCommand == nil // one hop only
             else { return nil }
             jump = ImportedJump(hostname: resolved.hostname ?? target.host, port: target.port ?? resolved.port,
@@ -244,31 +245,17 @@ public enum SSHConfigImporter {
         return (0..<Int(results.gl_pathc)).compactMap { results.gl_pathv[$0].map { URL(fileURLWithPath: String(cString: $0)) } }
     }
 
-    /// Runs `ssh -G -- <name>` (no shell; the name is one argument after `--`). `configURL` (tests) is passed as
-    /// `-F`. nil if ssh is missing, fails or takes more than 3 s.
-    static func sshG(_ name: String, configURL: URL?) -> String? {
+    /// Runs `ssh -G [-l user] [-p port] -- <name>` (no shell; each value is one argument, the name after `--`).
+    /// `configURL` (tests) is passed as `-F`. nil if ssh is missing, fails or takes more than 3 s.
+    static func sshG(_ name: String, configURL: URL?, user: String? = nil, port: Int? = nil) -> String? {
         guard usableAlias(name), FileManager.default.isExecutableFile(atPath: sshPath) else { return nil }
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: sshPath)
-        proc.arguments = (configURL.map { ["-F", $0.path] } ?? []) + ["-G", "--", name]
-        let out = Pipe()
-        proc.standardOutput = out
-        proc.standardError = FileHandle.nullDevice
-        proc.standardInput = FileHandle.nullDevice
-        do { try proc.run() } catch { return nil }
-        let done = DispatchSemaphore(value: 0)
-        let data = OutputCollector()
-        DispatchQueue.global().async(flags: .inheritQoS) {
-            data.set(out.fileHandleForReading.readDataToEndOfFile().prefix(64 * 1024))
-            done.signal()
-        }
-        if done.wait(timeout: .now() + 3) == .timedOut {
-            proc.terminate()
-            return nil
-        }
-        proc.waitUntilExit()
-        guard proc.terminationStatus == 0 else { return nil }
-        return String(data: data.get(), encoding: .utf8)
+        // A Match exec line may start other programs; they are stopped with ssh at the deadline or when it ends.
+        let arguments = (configURL.map { ["-F", $0.path] } ?? []) + ["-G"]
+            + (user.map { ["-l", $0] } ?? []) + (port.map { ["-p", String($0)] } ?? []) + ["--", name]
+        guard let run = BoundedProcess.run(sshPath, arguments, timeout: 3, maxBytes: 64 * 1024),
+              run.exitStatus == 0, !run.overflowed
+        else { return nil }
+        return String(data: run.output, encoding: .utf8)
     }
 
     private final class ResolvedList: @unchecked Sendable {
@@ -277,12 +264,5 @@ public enum SSHConfigImporter {
         init(count: Int) { items = Array(repeating: nil, count: count) }
         func set(_ index: Int, _ value: ImportedSSHHost?) { lock.withLock { items[index] = value } }
         var values: [ImportedSSHHost] { lock.withLock { items.compactMap { $0 } } }
-    }
-
-    private final class OutputCollector: @unchecked Sendable {
-        private let lock = NSLock()
-        private var data = Data()
-        func set(_ value: Data) { lock.withLock { data = value } }
-        func get() -> Data { lock.withLock { data } }
     }
 }

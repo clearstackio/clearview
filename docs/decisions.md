@@ -103,26 +103,36 @@ in [signin-privacy.md](signin-privacy.md) (sign-in, trust, privacy, widget) and
   no credits, by an independent Claude reviewer. The review records were removed from the repository once
   their findings were resolved or listed below; the last Codex round on Sign-in & Privacy (round 5) was a
   FAIL with 4 blocking findings, all fixed and passed by two independent rounds after it.
+- **One owner for how a timed SSH step ends** (2026-12-08): `withTimeout` lets completion, the timeout or the
+  caller's cancellation decide, whichever comes first, so a cancelled poll reports cancellation, never a timeout
+  or a late result.
+- **Local programs leave nothing behind** (2026-12-08): the This Mac script and `ssh -G` run through
+  `BoundedProcess`, in their own process group, which is killed at the deadline, on too much output, or when the
+  program ends.
 
 ## Open work
 
 ### Before a public binary release
 
-1. **Codex review of the current code** once credits are back: the Sign-in & Privacy fixes after Codex round
-   5, and the jump host, were only reviewed by Claude.
+1. **Codex review of the current code: done (2026-12-08)**, in [reviews/core-codex-review.md](reviews/core-codex-review.md).
+   Its findings are fixed, except the two Citadel limits in item 4.
 2. **License of the bundled Blowfish code.** Citadel's `CCitadelBcrypt/blf.c` (OpenBSD, Niels Provos) is a
    BSD licence with an advertising clause (clause 3). Its notice is now in `THIRD_PARTY_LICENSES.txt`, but
    whether clause 3 is compatible with distributing ClearView under GPL-3.0-or-later needs a decision (the same code is
    linked by Citadel either way). Check the inventory against the exact release resolution.
 3. **Owner checks on a signed Developer ID build:** no Keychain or other prompts; the installed widget shows a
    value the app changed; notarization and Gatekeeper pass on a clean account.
-4. **SSH response memory.** The 512 KiB cap is checked after Citadel has queued output; its stream buffer is
-   unbounded, so a server that floods output can use more memory than the cap suggests. Enforce the budget at
-   channel ingress or close the channel on overflow.
-5. **Cancellation ownership.** In `runWithTimeout`, cancellation, timeout and completion are separate paths;
-   give them one owner so a cancelled poll cannot report a timeout or a partial result. On This Mac, the
-   watchdog stops only the shell, not its children.
-6. **`hosts.json` across Xcode rebuilds.** An Xcode run has been reported to lose the server list. A second
+4. **Citadel limits (2026-12-08).** Both need a Citadel change (a channel handler, a bounded stream, or a way to
+   open a channel and send its request separately) or a fork. Codex rated the first a P1 in round 1 and a P2 in
+   round 2, after the result is dropped and nothing more is sent:
+   - An agent probe whose last fence check passed just before agents were switched off can still be sent after
+     the switch, while its channel opens (one round trip). Its result is dropped (signin-privacy.md, "Privacy").
+   - **SSH response memory: partly done.** ClearView reads each command's output stream itself
+     (`BoundedOutput`): 512 KiB of standard output and 1 MiB for both streams together. Past either, it stops
+     reading and closes the whole connection, which stops the data at the socket. What remains: Citadel queues
+     a channel's output in an unbounded stream, so chunks that arrive faster than they are read are held until
+     the connection closes.
+5. **`hosts.json` across Xcode rebuilds.** An Xcode run has been reported to lose the server list. A second
    running copy, the likely cause, is now refused (Decisions, Privacy); check this again on a signed build. If
    the lock file cannot be made, the app runs and says so in the window's banner.
 

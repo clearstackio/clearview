@@ -62,7 +62,7 @@ enforced, so it can be tested without the UI.
 - **Fencing.** `ConnectionFences` is shared by the store, the poller and the pool. The store bumps it
   synchronously on every change; work stamped before a change is refused at the host-key check, after sign-in,
   before each command and after it, and its results are dropped. See [signin-privacy.md](signin-privacy.md), "Trust".
-- **Bounded work.** One deadline per poll (5 s default, 2–15 s in Settings), 512 KiB per SSH response (checked after Citadel has buffered it; see decisions.md, open work), 1,440
+- **Bounded work.** One deadline per poll (5 s default, 2–15 s in Settings), 512 KiB of output per SSH command and 1 MiB for both streams, read as it arrives (`BoundedOutput`; past it the connection is closed; see decisions.md, open work 4), 1,440
   history samples per server.
 - **Honest states.** `online`, `degraded` (thresholds, failed systemd units, unhealthy containers),
   `overlayUnreachable` (an unreachable Tailscale/Defined address or `.ts.net` name: "Check Tailscale / Defined

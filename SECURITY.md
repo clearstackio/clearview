@@ -58,7 +58,7 @@ On macOS 15+, macOS may display a one-time **Local Network** prompt (`NSLocalNet
 
 **No SSH and no shell commands are executed for core metrics.** `LocalMacMetricsCollector` reads CPU ticks, memory, swap, load averages, mounted volumes, network interface counters and disk read/write counters directly in-process via Mach/Darwin and IOKit APIs (`host_statistics`, `host_statistics64`, `sysctl`, `getloadavg`, `getifaddrs`, `IOBlockStorageDriver` statistics, `FileManager`). Agent folders on This Mac (including `~/.claude.<name>/projects` for a second Claude Code profile) are read the same way, only while AI-agent details are on.
 
-Optional local discovery (direct build only) runs one fixed `/bin/sh` script for top processes, Docker, VMs, listening ports and local LLMs, with a watchdog. It never contains agent or MCP lines: those files are read in the app, only while AI-agent details are on for This Mac.
+Optional local discovery (direct build only) runs one fixed `/bin/sh` script for top processes, Docker, VMs, listening ports and local LLMs, with a 2.5-second watchdog that stops the script and every process it started. It never contains agent or MCP lines: those files are read in the app, only while AI-agent details are on for This Mac.
 
 ### 2. One-Shot Capability Discovery (First Connect per Linux or macOS Server)
 

@@ -212,7 +212,6 @@ private final class ConnectionAttempt: @unchecked Sendable {
 /// One persistent `SSHClient` per host; each poll runs a lightweight `exec` channel on it.
 /// Every host has a revision: `disconnect` bumps it, and a connection made under an older revision is never used.
 public actor CitadelSSHConnectionPool: SSHTransport {
-    private static let maxSSHResponseBytes = 512 * 1024
 
     /// A signed-in connection to a server, and to the jump host it goes through, if any.
     private struct Connection: @unchecked Sendable {
@@ -264,7 +263,7 @@ public actor CitadelSSHConnectionPool: SSHTransport {
         // pooled session is closed and the next connection checks the host key again.
         var identity = Hasher()
         identity.combine(Self.connectionHash(for: host))
-        identity.combine(Self.modificationDate(of: knownHostsURL))
+        identity.combine(Self.contentDigest(of: knownHostsURL))
         let configHash = identity.finalize()
         let revision = fence ?? fences.current(host.id)
         guard fences.current(host.id) == revision else { throw SSHTransportError.superseded }
@@ -277,7 +276,7 @@ public actor CitadelSSHConnectionPool: SSHTransport {
         if let existing = sessions[host.id] {
             client = SendableBox(value: existing.connection.client)
         } else {
-            let connection = try await connect(host, revision: revision, remaining: Self.remainingSeconds(until: deadline))
+            let connection = try await connect(host, revision: revision, deadline: deadline)
             // Fence: the host may have changed while we were connecting.
             guard fences.current(host.id) == revision else {
                 await connection.close()
@@ -306,14 +305,19 @@ public actor CitadelSSHConnectionPool: SSHTransport {
             let output = try await runWithTimeout(remaining) {
                 // Last check, right before the command goes out.
                 guard fences.current(id) == revision else { throw SSHTransportError.superseded }
-                let buffer = try await client.value.executeCommand(command, maxResponseSize: Self.maxSSHResponseBytes, mergeStreams: false)
-                return String(buffer: buffer)
+                // Both streams count against one budget; past it the read stops and the connection is closed below.
+                return try await BoundedOutput.collect(try await client.value.executeCommandStream(command))
             }
             guard fences.current(host.id) == revision else { throw SSHTransportError.superseded }
             return SSHProbeResult(output: output, latencyMs: Self.elapsedMilliseconds(since: start))
         } catch is CancellationError {
             await closeAndRemove(hostID: host.id, ifUsing: client.value)
             throw CancellationError()
+        } catch is BoundedOutput.TooLarge {
+            await closeAndRemove(hostID: host.id, ifUsing: client.value)
+            // Also when a newer session replaced it in the pool: this connection must stop sending now.
+            try? await client.value.close()
+            throw SSHTransportError.connectionFailed("The server sent more output than ClearView reads; the connection was closed.")
         } catch {
             await closeAndRemove(hostID: host.id, ifUsing: client.value)
             if let transportError = error as? SSHTransportError { throw transportError }
@@ -324,30 +328,45 @@ public actor CitadelSSHConnectionPool: SSHTransport {
     /// Signs in to the server, through its jump host when it has one. Every connection made here belongs to this
     /// attempt until it is returned: a failure, timeout, cancellation or fence change closes what was opened, and a
     /// connection that only finishes after the attempt gave up is closed when it arrives.
-    private func connect(_ host: HostConfig, revision: [Int], remaining: TimeInterval) async throws -> Connection {
-        guard remaining > 0.2 else { throw SSHTransportError.timeout }
+    /// One deadline covers unlocking both keys (bcrypt can take a second) and signing in to both hops.
+    private func connect(_ host: HostConfig, revision: [Int], deadline: ContinuousClock.Instant) async throws -> Connection {
+        guard Self.remainingSeconds(until: deadline) > 0.2 else { throw SSHTransportError.timeout }
         let fences = self.fences, id = host.id
         let isCurrent: @Sendable () -> Bool = { fences.current(id) == revision }
+
+        // Keys first, each raced against the same deadline (an uncached bcrypt unlock can take seconds); the fence is
+        // checked after each, and an unlock that finishes late only fills the cache for the next poll.
+        func offer(_ signIn: SignInMethod, _ username: String) async throws -> @Sendable () -> SSHAuthenticationMethod {
+            let remaining = Self.remainingSeconds(until: deadline)
+            let made = try await withTimeout(remaining) { try await self.signInOffer(signIn, username: username) }
+            guard isCurrent() else { throw SSHTransportError.superseded }
+            return made
+        }
+        let serverOffer = try await offer(host.signIn, host.username)
+        var jumpOffer: (@Sendable () -> SSHAuthenticationMethod)?
+        if let jump = host.jump { jumpOffer = try await offer(jump.signIn ?? host.signIn, jump.username) }
+        let remaining = Self.remainingSeconds(until: deadline)
+        guard remaining > 0.2 else { throw SSHTransportError.timeout }
 
         let serverCheck = HostKeyCheck(endpoint: host.endpoint, confirmed: host.confirmedFingerprint, role: .server,
                                        knownHostsURL: knownHostsURL, isCurrent: isCurrent)
         var serverSettings = SSHClientSettings(
             host: host.hostname,
             port: host.port,
-            authenticationMethod: try await signInOffer(host.signIn, username: host.username),
+            authenticationMethod: serverOffer,
             hostKeyValidator: .custom(serverCheck)
         )
         serverSettings.connectTimeout = .nanoseconds(Int64(remaining * 1_000_000_000))
 
         var jumpCheck: HostKeyCheck?
         var jumpSettings: SSHClientSettings?
-        if let jump = host.jump {
+        if let jump = host.jump, let jumpOffer {
             let check = HostKeyCheck(endpoint: jump.endpoint, confirmed: jump.confirmedFingerprint, role: .jump,
                                      knownHostsURL: knownHostsURL, isCurrent: isCurrent)
             var settings = SSHClientSettings(
                 host: jump.hostname,
                 port: jump.port,
-                authenticationMethod: try await signInOffer(jump.signIn ?? host.signIn, username: jump.username),
+                authenticationMethod: jumpOffer,
                 hostKeyValidator: .custom(check)
             )
             settings.connectTimeout = .nanoseconds(Int64(remaining * 1_000_000_000))
@@ -451,6 +470,21 @@ public actor CitadelSSHConnectionPool: SSHTransport {
         await closeAndRemove(hostID: hostID)
     }
 
+    /// What known_hosts holds, as a digest of its bytes: a revocation that keeps the file's date (a managed copy put
+    /// in place with its old timestamp) still closes pooled sessions. As in `KnownHostsFile.load`, only "no such
+    /// file" counts as absent; any other read error (no permission on the file or its folder) is its own state,
+    /// so going from one to the other closes them too.
+    private static func contentDigest(of url: URL) -> String {
+        do {
+            let data = try Data(contentsOf: url)
+            return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return "absent"
+        } catch {
+            return "unreadable"
+        }
+    }
+
     /// The modification date of the file a path finally points to (symlinks followed).
     private static func modificationDate(of url: URL) -> Date? {
         (try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path))?[.modificationDate] as? Date
@@ -481,63 +515,10 @@ public actor CitadelSSHConnectionPool: SSHTransport {
         return max(1, Int(ms.rounded()))
     }
 
-    private final class TimeoutGate<T: Sendable>: @unchecked Sendable {
-        private let lock = NSLock()
-        private var resumed = false
-        private let continuation: CheckedContinuation<T, Error>
-
-        init(_ continuation: CheckedContinuation<T, Error>) {
-            self.continuation = continuation
-        }
-
-        func finish(_ result: Result<T, Error>) {
-            lock.lock()
-            let shouldResume = !resumed
-            resumed = true
-            lock.unlock()
-            if shouldResume {
-                continuation.resume(with: result)
-            }
-        }
-    }
-
     private func runWithTimeout<T: Sendable>(
         _ seconds: TimeInterval,
         operation: @escaping @Sendable () async throws -> T
     ) async throws -> T {
-        guard seconds > 0.05 else { throw SSHTransportError.timeout }
-        let taskHolder = NSLock()
-        var workTaskRef: Task<Void, Never>?
-        var gateRef: TimeoutGate<T>?
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                let gate = TimeoutGate(continuation)
-                let workTask = Task {
-                    do {
-                        let val = try await operation()
-                        gate.finish(.success(val))
-                    } catch {
-                        gate.finish(.failure(error))
-                    }
-                }
-                taskHolder.lock()
-                workTaskRef = workTask
-                gateRef = gate
-                taskHolder.unlock()
-
-                Task {
-                    try? await Task.sleep(for: .seconds(seconds))
-                    workTask.cancel()
-                    gate.finish(.failure(SSHTransportError.timeout))
-                }
-            }
-        } onCancel: {
-            // Stop waiting at once: the caller cleans up (Citadel's own awaits do not react to cancellation).
-            taskHolder.lock()
-            let t = workTaskRef, g = gateRef
-            taskHolder.unlock()
-            t?.cancel()
-            g?.finish(.failure(CancellationError()))
-        }
+        try await withTimeout(seconds, operation: operation)
     }
 }

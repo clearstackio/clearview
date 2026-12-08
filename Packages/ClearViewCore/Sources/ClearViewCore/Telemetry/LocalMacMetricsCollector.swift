@@ -361,81 +361,40 @@ public enum LocalMacMetricsCollector {
         \(ecoBlock)
         """
 
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/bin/sh")
-        proc.arguments = ["-c", script]
-        let outPipe = Pipe()
-        proc.standardOutput = outPipe
-        proc.standardError = FileHandle.nullDevice
-
-        do {
-            try proc.run()
-            // Non-blocking bounded read with strict 2.5s deadline + 256 KB stdout cap.
-            // Even if a descendant holds stdout open, the semaphore times out at 2.5s and closes the pipe + terminates proc.
-            let handle = outPipe.fileHandleForReading
-            let maxBytes = 256 * 1024
-            let doneSem = DispatchSemaphore(value: 0)
-            let collected = OutputBuffer()
-
-            // The caller waits for this reader, so it runs at the caller's priority (no priority inversion).
-            DispatchQueue.global().async(flags: .inheritQoS) {
-                while true {
-                    let remaining = maxBytes - collected.count
-                    if remaining <= 0 { break }
-                    let chunk = handle.readData(ofLength: min(16_384, remaining))
-                    if chunk.isEmpty { break }
-                    collected.append(chunk)
-                }
-                doneSem.signal()
-            }
-
-            let waitResult = doneSem.wait(timeout: .now() + 2.5)
-            if waitResult == .timedOut {
-                try? handle.close()
-                if proc.isRunning { proc.terminate() }
-            } else if proc.isRunning {
-                proc.terminate()
-            }
-            // Reap asynchronously if still exiting so a wedged child never blocks the caller
-            if proc.isRunning {
-                DispatchQueue.global(qos: .utility).async { proc.waitUntilExit() }
-            } else {
-                proc.waitUntilExit()
-            }
-
-            let finalData = collected.data
-            guard let raw = String(data: finalData, encoding: .utf8), !raw.isEmpty else {
-                return LocalExtras()
-            }
-            let sections = TelemetryParser.splitSections(raw)
-            let eco = EcosystemTelemetry.parse(sections: sections, collectedAt: collectedAt)
-            let docker = TelemetryParser.parseDocker(
-                psLines: sections["DOCKER", default: []],
-                statsLines: nil,
-                previousDocker: previous?.docker
-            )
-            let procs: [ProcessItem] = sections["PS", default: []].compactMap { line in
-                let parts = line.split(maxSplits: 4, omittingEmptySubsequences: true, whereSeparator: \.isWhitespace)
-                guard parts.count == 5,
-                      let pid = Int(parts[0]),
-                      let cpu = Double(parts[2]),
-                      let mem = Double(parts[3])
-                else { return nil }
-                let rawCmd = String(parts[4]).trimmingCharacters(in: .whitespaces)
-                let name = URL(fileURLWithPath: rawCmd).lastPathComponent
-                return ProcessItem(pid: pid, user: String(parts[1]), cpuPercent: cpu, memPercent: mem, command: name.isEmpty ? rawCmd : name)
-            }
-            return LocalExtras(
-                docker: docker,
-                vmEngines: eco.vmEngines,
-                virtualMachines: eco.virtualMachines,
-                devPorts: eco.devPorts,
-                localLLMs: eco.localLLMs,
-                topProcesses: procs
-            )
-        } catch {
+        // 2.5 s and 256 KB at most; on either, or when the script ends, everything it started is stopped too.
+        guard let run = BoundedProcess.run("/bin/sh", ["-c", script], timeout: 2.5, maxBytes: 256 * 1024) else {
             return LocalExtras()
         }
+        let finalData = run.output
+        guard let raw = String(data: finalData, encoding: .utf8), !raw.isEmpty else {
+            return LocalExtras()
+        }
+        let sections = TelemetryParser.splitSections(raw)
+        let eco = EcosystemTelemetry.parse(sections: sections, collectedAt: collectedAt)
+        let docker = TelemetryParser.parseDocker(
+            psLines: sections["DOCKER", default: []],
+            statsLines: nil,
+            previousDocker: previous?.docker
+        )
+        let procs: [ProcessItem] = sections["PS", default: []].compactMap { line in
+            let parts = line.split(maxSplits: 4, omittingEmptySubsequences: true, whereSeparator: \.isWhitespace)
+            guard parts.count == 5,
+                  let pid = Int(parts[0]),
+                  let cpu = Double(parts[2]),
+                  let mem = Double(parts[3])
+            else { return nil }
+            let rawCmd = String(parts[4]).trimmingCharacters(in: .whitespaces)
+            let name = URL(fileURLWithPath: rawCmd).lastPathComponent
+            return ProcessItem(pid: pid, user: String(parts[1]), cpuPercent: cpu, memPercent: mem, command: name.isEmpty ? rawCmd : name)
+        }
+        return LocalExtras(
+            docker: docker,
+            vmEngines: eco.vmEngines,
+            virtualMachines: eco.virtualMachines,
+            devPorts: eco.devPorts,
+            localLLMs: eco.localLLMs,
+            topProcesses: procs
+        )
         #else
         return LocalExtras()
         #endif
@@ -588,13 +547,4 @@ public enum LocalMacMetricsCollector {
         guard !rawLines.isEmpty, allowed() else { return [] }
         return EcosystemTelemetry.parseMCPs(rawLines, ports: ports, agentRawLines: [])
     }
-}
-
-/// Output shared between the reader thread and the caller that may stop waiting for it.
-private final class OutputBuffer: @unchecked Sendable {
-    private let lock = NSLock()
-    private var bytes = Data()
-    var count: Int { lock.withLock { bytes.count } }
-    var data: Data { lock.withLock { bytes } }
-    func append(_ chunk: Data) { lock.withLock { bytes.append(chunk) } }
 }

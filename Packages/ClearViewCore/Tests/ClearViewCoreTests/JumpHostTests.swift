@@ -14,7 +14,7 @@ struct JumpHostConfigTests {
     func importsResolvedHosts() throws {
         let dir = try tempDirectory("sshconfig")
         defer { try? FileManager.default.removeItem(at: dir) }
-        for name in ["id_web", "id_jump"] {
+        for name in ["id_web", "id_jump", "id_admin"] {
             try Data("key".utf8).write(to: dir.appendingPathComponent(name))
             try Data("ssh-ed25519 AAAA test".utf8).write(to: dir.appendingPathComponent(name + ".pub"))
         }
@@ -25,6 +25,8 @@ struct JumpHostConfigTests {
         let config = dir.appendingPathComponent("config")
         try """
         Include \(dir.path)/more.conf
+        Match host bastion user admin
+            IdentityFile \(dir.path)/id_admin
         Host web-01
             HostName 192.0.2.10
             Port 2222
@@ -68,6 +70,8 @@ struct JumpHostConfigTests {
         // A user and port written in ProxyJump win over the jump alias's own.
         let direct = try #require(hosts.first { $0.alias == "direct-jump" })
         #expect(direct.jump?.username == "admin" && direct.jump?.port == 2200 && direct.jump?.hostname == "bastion.example.net")
+        // ssh -G resolved the jump host as admin, so `Match user admin` chose its key.
+        #expect(direct.jump?.identityFile == dir.appendingPathComponent("id_admin").path)
 
         #expect(hosts.first { $0.alias == "extra" }?.hostname == "192.0.2.30")
     }

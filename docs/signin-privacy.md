@@ -168,8 +168,12 @@ host keys, which should be regenerated on it (no command is shown: it depends on
 - `HostConfig.collectAgents` (servers default `false`). This Mac's setting is a user default, on by default.
 - The live setting is one shared switch per host that the app flips synchronously, together with the host's
   fence (see Trust), before it saves or shows anything. The poller reads the switch when it builds each
-  command, and a command built before the change is refused by the pool. Late results are dropped, and
-  agent/MCP data is dropped from any snapshot of a host that is off.
+  command, and a command built before the change is refused by the pool at its last check, right before
+  Citadel opens the command's channel. Late results are dropped, and agent/MCP data is dropped from any
+  snapshot of a host that is off.
+- The limit: a command that passed that last check just before the switch can still be sent after it, while
+  its channel opens (about one round trip). Its result is dropped and nothing more is sent. Closing that window needs Citadel to open a channel and send its request as separate steps
+  (decisions.md, open work 4).
 - When off, neither capability discovery nor the probe script contains agent-directory, agent-process,
   agent-session or MCP lines; listening ports carry no "MCP" label and no agent names are shown.
 - This Mac's shell script never contains agent or MCP lines. Agent and MCP files are read in the app, and the

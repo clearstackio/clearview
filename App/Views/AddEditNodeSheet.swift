@@ -76,6 +76,10 @@ struct AddEditNodeSheet: View {
                     Toggle("Collect Docker container stats", isOn: $collectDockerStats)
                     Toggle("Show AI agent sessions on this server", isOn: $collectAgents)
                         .help("Names, counts and last-active times of coding-agent sessions, and MCP server names. Off until you switch it on.")
+                    if agentsResetForNewDestination, !collectAgents {
+                        Text("Switched off because this is a new address. Switch it on again if you want it here.")
+                            .font(.system(size: 11)).foregroundStyle(ClearViewTheme.secondaryInk)
+                    }
                     if showsLocalNetworkCard { localNetworkCard }
                     if case .signIn(.passphraseNeeded(let path)) = testError { passphraseCard(path: path) }
                     if let observation = test?.observation { confirmCard(observation) }
@@ -102,16 +106,27 @@ struct AddEditNodeSheet: View {
         }
         .frame(width: 500)
         .onAppear(perform: fill)
-        // Closing the sheet makes every test or unlock still running for it irrelevant.
-        .onDisappear { testRevision += 1 }
+        // Closing the sheet stops a running test and makes every unlock still running for it irrelevant.
+        .onDisappear {
+            testRevision += 1
+            cancelRunningTest()
+        }
         .task {
             guard case .add = mode else { return }
             sshConfigHosts = await Task.detached { SSHConfigImporter.importHosts() }.value
+        }
+        .onChange(of: sameDestinationAsExisting) { wasSame, isSame in
+            // Leaving the edited server's destination switches agents off once; switching it back on then sticks.
+            if wasSame, !isSame, collectAgents {
+                collectAgents = false
+                agentsResetForNewDestination = true
+            }
         }
         .onChange(of: connectionInputs) { _, _ in
             // Anything that changes who we connect to throws away the old test and confirmation,
             // and makes any test still running for the old draft irrelevant.
             testRevision += 1
+            cancelRunningTest()
             isTesting = false
             test = nil
             candidates = [:]
@@ -351,6 +366,14 @@ struct AddEditNodeSheet: View {
 
     private var testError: SSHTransportError? { test?.error }
 
+    /// Editing, and the draft still reaches the server being edited (same address, port, user and jump host).
+    private var sameDestinationAsExisting: Bool {
+        existing.map { buildConfig().sameDestination(as: $0) } ?? false
+    }
+
+    /// An edit moved the server to a new destination, so its agent opt-in was switched off.
+    @State private var agentsResetForNewDestination = false
+
     private func isPassphrase(_ error: SSHTransportError) -> Bool {
         if case .signIn(.passphraseNeeded) = error { return true }
         return false
@@ -370,9 +393,10 @@ struct AddEditNodeSheet: View {
     private var firstHop: String { useJump && !jumpHostname.isEmpty ? jumpHostname : hostname }
 
     private var canTest: Bool {
-        !hostname.isEmpty && !username.isEmpty && portsValid && buildConfig().signIn.isChosen && !sameAddressAsOriginal
-            && (signInChoice == .sshSetup || clearViewPublicKey != nil)
-            && (!useJump || (!jumpHostname.isEmpty && !jumpUsername.isEmpty))
+        let draft = buildConfig() // names trimmed, as they are saved
+        return !draft.hostname.isEmpty && !draft.username.isEmpty && portsValid && draft.signIn.isChosen
+            && !sameAddressAsOriginal && (signInChoice == .sshSetup || clearViewPublicKey != nil)
+            && (!useJump || (draft.jump.map { !$0.hostname.isEmpty && !$0.username.isEmpty } ?? false))
     }
 
     private var connected: Bool { test?.snapshot.status.isReachable == true }
@@ -498,6 +522,13 @@ struct AddEditNodeSheet: View {
     }
 
     @State private var testRevision = 0
+    /// The fence of the connection test now running, cancelled when the draft changes or the sheet closes.
+    @State private var runningTestID: UUID?
+
+    private func cancelRunningTest() {
+        if let runningTestID { store.cancelTest(runningTestID) }
+        runningTestID = nil
+    }
 
     private func runTest() {
         var draft = buildConfig()
@@ -513,10 +544,14 @@ struct AddEditNodeSheet: View {
         }
         testRevision += 1
         let revision = testRevision
+        cancelRunningTest()
+        let testID = UUID()
+        let stamp = store.testStamp(testID) // now, so a field change before the task runs still cancels it
+        runningTestID = testID
         isTesting = true
         message = nil
         Task {
-            var result = await store.testConnection(host: draft)
+            var result = await store.testConnection(host: draft, testID: testID, stamp: stamp)
             guard revision == testRevision else { return } // a result for an older draft
             if let seen = result.observation, trying.contains(where: { $0.role == seen.role }) {
                 // The key changed again during the retry: offer it against the saved key, not the one being tried.

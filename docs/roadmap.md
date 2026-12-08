@@ -12,7 +12,7 @@ Finish and ship what is built. No new surfaces.
 
 | Work | Status | Done when |
 |---|---|---|
-| Keep `hosts.json` across Xcode rebuilds; one running copy of the app | Open | Servers survive a rebuild; a second copy cannot overwrite the first one's changes |
+| Keep `hosts.json` across Xcode rebuilds; one running copy of the app | One copy built; rebuilds to check | Servers survive a rebuild; a second copy cannot overwrite the first one's changes |
 | Main window, This Mac, servers over SSH, jump hosts | Built | No open bugs from the owner's daily use |
 | Menu bar, as below | Built | Matches [design.md](design.md), Surface 2 |
 | Widget, as below | Built | Matches design.md, Surface 3; shows data on a signed build |

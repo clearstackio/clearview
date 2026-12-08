@@ -137,8 +137,8 @@ A server that is only reachable through another one (OpenSSH `ProxyJump`) gets o
   to overwrite.
 - Every save is compare-and-set: the stored record must still be the one the edit started from (none when
   adding), so an edit window opened before a newer change (for example agents switched off in Settings) is
-  refused instead of undoing it. This holds within one running app; two running copies are not yet
-  prevented (decisions.md, open work).
+  refused instead of undoing it. Only one copy of the app runs at a time (`SingleInstanceLock`), so no other
+  writer can get in between.
 - In-memory state changes only after the write succeeds; errors go back to the sheet or the window banner.
 
 ## ClearView key
@@ -175,7 +175,11 @@ host keys, which should be regenerated on it (no command is shown: it depends on
 - This Mac's shell script never contains agent or MCP lines. Agent and MCP files are read in the app, and the
   switch is checked again before each folder and each file (also when looking for agent folders), so
   switching off stops every read not yet made.
-- The add/edit sheet's connection test never collects agent details.
+- The add/edit sheet's connection test never collects agent details. Each test has its own fence, bumped when
+  the draft changes or the sheet closes, so an abandoned test sends nothing more.
+- The opt-in is for one destination. Duplicating a server switches it off; so does an edit that changes the
+  address, port, user or jump host (`HostConfig.sameDestination`). The sheet shows the switch going off, and
+  the person can switch it on again before saving.
 - When on: session names, counts, last-active times, and MCP server names, transport and status. For an HTTP
   MCP server the port number is read only to tell whether it is running; no MCP command, URL or host is
   collected.

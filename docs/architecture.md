@@ -35,7 +35,7 @@ enforced, so it can be tested without the UI.
 
 1. **`HostMonitorStore`** (main actor) holds the servers, their latest snapshots and history. It saves first
    and changes what the UI shows only after the write succeeded. It is the only writer of `hosts.json` and of
-   the widget snapshot within one running app; two running copies are not yet prevented (roadmap, Now).
+   the widget snapshot; a lock taken at launch (`SingleInstanceLock`) keeps a second copy from running.
 2. A polling loop asks **`NodePoller`** to poll every server: every 15 s by default (5/30/60 s or off), every
    2 s in Live mode. A manual refresh or a network change (debounced `NWPathMonitor`) polls at once and resets
    backoff. The app runs its polls one at a time; a Refresh pressed during a poll runs when that poll ends.

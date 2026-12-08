@@ -51,6 +51,12 @@ in [signin-privacy.md](signin-privacy.md) (sign-in, trust, privacy, widget) and
   status only; the port of an HTTP MCP server is read only to tell whether it is running.
 - **This Mac reads agent files in the app, never in its shell script**, so switching off stops reads not yet
   made.
+- **The AI-agent opt-in is for one destination** (decided 2026-12-08). An edit that changes a server's
+  address, port, user or jump host switches it off in the sheet, as duplicating does; the person can switch it
+  on again before saving.
+- **One running copy per user** (decided 2026-12-08). The app takes an exclusive lock in its private folder at
+  launch (`SingleInstanceLock`); a second copy brings the running one forward and quits before reading or
+  writing anything, so two copies can no longer undo each other's saved changes.
 - **Refresh off means no automatic probes** (decided 2026-12-08). Only Refresh polls, and choosing Off also ends
   Live mode; saving a server or a network change sends nothing until then (a poll a network change interrupts
   runs again). The setting is kept across launches. The app's polls run one at a time, so a Refresh is never
@@ -116,8 +122,9 @@ in [signin-privacy.md](signin-privacy.md) (sign-in, trust, privacy, widget) and
 5. **Cancellation ownership.** In `runWithTimeout`, cancellation, timeout and completion are separate paths;
    give them one owner so a cancelled poll cannot report a timeout or a partial result. On This Mac, the
    watchdog stops only the shell, not its children.
-6. **One running copy, and `hosts.json` across Xcode rebuilds.** A second running copy of the app can
-   overwrite the first one's saved changes, and an Xcode run has been reported to lose the server list.
+6. **`hosts.json` across Xcode rebuilds.** An Xcode run has been reported to lose the server list. A second
+   running copy, the likely cause, is now refused (Decisions, Privacy); check this again on a signed build. If
+   the lock file cannot be made, the app runs and says so in the window's banner.
 
 ### Product gaps (track as issues)
 
@@ -125,13 +132,10 @@ in [signin-privacy.md](signin-privacy.md) (sign-in, trust, privacy, widget) and
   and a failed Docker lookup on macOS can suggest adding the user to the docker group. Add a distinct state
   and base permission advice on evidence.
 - Metrics that are missing show as zero in some capacity bars; label probe time as "probe time", not SSH RTT.
-- **Decide:** editing a server's address, port or jump host keeps its AI-agent opt-in (the switch is shown,
-  on, in the sheet that saves the edit). Duplicating resets it. Should a new destination reset it too?
-- The passphrase sheet for a saved key accepts a second Unlock, and Not now, while bcrypt runs; an earlier
-  attempt can still remember the passphrase and close the next prompt. Disable it while an unlock runs.
-- A connection test in the add/edit sheet keeps running after Cancel or a field change, and can still sign in
-  and send the probe to the address that was tested; its result is discarded. Give each draft test its own
-  fence, bumped when the sheet closes or a connection field changes.
+- The app's poll chain (`HostMonitorStore`: Refresh during a poll, network changes, refresh off) has no tests.
+  Move it into ClearViewCore as a plain type and test those cases.
+- The agent opt-in reset for a new destination is in the sheet only; `HostConfigStore` cannot tell it from a
+  person switching agents back on. Every save goes through the sheet or the agents switch today.
 - Settings → Sign-in says a file-backed ClearView key is one "only ClearView can read"; other unsandboxed apps
   running as the same user can read it too. Say what protects it instead.
 - History is rewritten for every result; batch once per poll. Availability counts samples, and failing hosts

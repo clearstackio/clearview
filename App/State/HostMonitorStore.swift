@@ -110,6 +110,9 @@ public final class HostMonitorStore {
     private var pollsPending = 0
     /// A Refresh is queued and has not started yet; another Refresh joins it.
     private var refreshPending = false
+    /// A restarted loop (after adding or editing a server, or a new interval) wanted a poll while another was
+    /// queued or running; it runs when the chain is empty instead of waiting for the next tick.
+    private var pollWanted = false
     /// A poll is sending probes now (not just queued, and not one that returned because refresh is off).
     private var pollProbing = false
     /// A network reset is queued and has not started; later network changes join it.
@@ -121,9 +124,14 @@ public final class HostMonitorStore {
     /// Bumped synchronously on every change; work stamped before it is refused by the poller and the SSH pool.
     private let fences = ConnectionFences()
 
+    /// Held for the app's lifetime: this is the one running copy allowed to poll and write.
+    private let instanceLock: SingleInstanceLock?
+
     /// `startPolling: false` (previews) keeps every file in a throwaway folder and writes no widget snapshot, so
-    /// editing a preview can never overwrite the real `hosts.json`.
-    public init(startPolling: Bool = true) {
+    /// editing a preview can never overwrite the real `hosts.json`. The running app passes the instance lock.
+    public init(startPolling: Bool = true, instanceLock: SingleInstanceLock? = nil, launchProblem: String? = nil) {
+        self.instanceLock = instanceLock
+        self.saveProblem = launchProblem
         let scratch = startPolling ? nil : FileManager.default.temporaryDirectory
             .appendingPathComponent("ClearView-preview-\(UUID().uuidString)", isDirectory: true)
         self.configStore = HostConfigStore(baseDirectory: scratch)
@@ -267,12 +275,15 @@ public final class HostMonitorStore {
 
     /// Adds a poll to the chain. A timer poll is dropped while any poll is queued or running; a Refresh is dropped
     /// only while another Refresh is still waiting to start.
-    private func enqueuePoll(force: Bool) {
+    private func enqueuePoll(force: Bool, wanted: Bool = false) {
         if force {
             guard !refreshPending else { return }
             refreshPending = true
         } else {
-            guard pollsPending == 0 else { return }
+            guard pollsPending == 0 else {
+                if wanted { pollWanted = true }
+                return
+            }
         }
         pollsPending += 1
         let previous = pollChain
@@ -281,12 +292,32 @@ public final class HostMonitorStore {
             guard let self else { return }
             if force { refreshPending = false }
             await runPoll(force: force)
-            pollsPending -= 1
+            pollFinished()
         }
     }
 
-    public func testConnection(host: HostConfig) async -> ConnectionTest {
-        await poller.testConnection(host: host)
+    /// Called when a job on the poll chain ends. Runs the poll a restarted loop wanted, once the chain is empty.
+    private func pollFinished() {
+        pollsPending -= 1
+        if pollsPending == 0, pollWanted {
+            pollWanted = false
+            enqueuePoll(force: false)
+        }
+    }
+
+    /// The fence stamp for a new draft test. Read it when the test starts, before any await, so a cancel that
+    /// comes after stops the test.
+    public func testStamp(_ testID: UUID) -> ConnectionFences.Stamp {
+        fences.current(testID)
+    }
+
+    public func testConnection(host: HostConfig, testID: UUID, stamp: ConnectionFences.Stamp) async -> ConnectionTest {
+        await poller.testConnection(host: host, testID: testID, stamp: stamp)
+    }
+
+    /// Stops a draft's connection test before its next step (the sheet closed or the draft changed).
+    public func cancelTest(_ testID: UUID) {
+        fences.bump(testID)
     }
 
     /// Seconds between automatic polls; nil when automatic refresh is off and only Refresh polls.
@@ -311,7 +342,7 @@ public final class HostMonitorStore {
             resetRetries = false
             await poller.resetBackoffAndDisconnectAll()
             if cadence != nil || retry { await runPoll(force: true) }
-            pollsPending -= 1
+            pollFinished()
         }
     }
 
@@ -321,9 +352,11 @@ public final class HostMonitorStore {
         guard !hosts.isEmpty, let cadence else { return }
 
         pollingTask = Task { [weak self] in
+            var first = true
             while !Task.isCancelled {
                 // Holds the store only while queueing, not while sleeping, so a released store ends the loop.
-                if let self { self.enqueuePoll(force: false) } else { return }
+                if let self { self.enqueuePoll(force: false, wanted: first) } else { return }
+                first = false
                 try? await Task.sleep(for: .seconds(cadence))
             }
         }
@@ -449,6 +482,15 @@ public final class HostMonitorStore {
         agentSwitches.set(false, for: host.id)
         Task { await poller.removeHost(id: host.id) }
         publishWidget(reload: true)
+        // The selection must not keep the deleted server, or a group that is now empty.
+        switch selection {
+        case .nodes(let ids) where ids.contains(host.id):
+            selectNodes(ids.subtracting([host.id]))
+        case .group(let name) where hosts(inGroup: name).isEmpty:
+            selectNodes([])
+        default:
+            break
+        }
         if selectedHostIDs.isEmpty, let first = hosts.first {
             selectNodes([first.id])
         }

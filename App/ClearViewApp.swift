@@ -1,12 +1,41 @@
+import AppKit
 import ClearViewCore
 import Sparkle
 import SwiftUI
 
 @main
 struct ClearViewApp: App {
-    @State private var store = HostMonitorStore()
+    @State private var store: HostMonitorStore
     /// Sparkle checks the feed in Info.plist (SUFeedURL) and installs signed updates. See docs/decisions.md, "Updates".
-    private let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+    private let updater: SPUStandardUpdaterController
+
+    /// One running copy per user (docs/decisions.md). A second copy shows the running one and quits before it
+    /// reads or writes anything, Sparkle included. If the lock cannot be taken at all, the app runs and says so.
+    init() {
+        var lock: SingleInstanceLock?
+        var problem: String?
+        switch SingleInstanceLock.acquire() {
+        case .acquired(let acquired):
+            lock = acquired
+        case .heldByAnotherCopy:
+            let me = ProcessInfo.processInfo.processIdentifier
+            if let running = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+                .first(where: { $0.processIdentifier != me }) {
+                running.activate()
+            } else {
+                // Another build of ClearView holds the lock: say so instead of quitting silently.
+                let alert = NSAlert()
+                alert.messageText = "ClearView is already running"
+                alert.informativeText = "Another copy of ClearView is open. Quit it first, then open this one."
+                alert.runModal()
+            }
+            exit(0)
+        case .unavailable(let reason):
+            problem = "ClearView could not check whether another copy is running (\(reason)). Run only one copy."
+        }
+        _store = State(initialValue: HostMonitorStore(instanceLock: lock, launchProblem: problem))
+        updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+    }
 
     var body: some Scene {
         Window("ClearView", id: "main") {
@@ -16,9 +45,11 @@ struct ClearViewApp: App {
                 .sheet(item: $store.nodeSheet) { mode in
                     AddEditNodeSheet(store: store, mode: mode)
                 }
+                // Not now declines explicitly; dismissing after a successful unlock must not decline the next key,
+                // which may already be pending by the time SwiftUI clears the binding.
                 .sheet(item: Binding(
                     get: { store.pendingUnlock.map(PendingUnlock.init) },
-                    set: { if $0 == nil { store.declineUnlock() } }
+                    set: { _ in }
                 )) { pending in
                     UnlockKeySheet(store: store, path: pending.path)
                 }
@@ -88,6 +119,8 @@ private struct UnlockKeySheet: View {
     let path: String
     @State private var passphrase = ""
     @State private var error: String?
+    /// An unlock (bcrypt, up to a second) is running: every control waits, so one attempt cannot outlive the sheet.
+    @State private var isUnlocking = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -95,13 +128,16 @@ private struct UnlockKeySheet: View {
             Text("Your servers use this key. ClearView asks once while it is open and never saves the passphrase.")
                 .font(.system(size: 11)).foregroundStyle(ClearViewTheme.secondaryInk)
                 .fixedSize(horizontal: false, vertical: true)
-            SecureField("Passphrase", text: $passphrase).textFieldStyle(.roundedBorder)
+            SecureField("Passphrase", text: $passphrase).textFieldStyle(.roundedBorder).disabled(isUnlocking)
             if let error { Text(error).font(.system(size: 11)).foregroundStyle(ClearViewTheme.statusRed) }
             HStack {
                 Button("Not now") { store.declineUnlock(); dismiss() }.keyboardShortcut(.cancelAction)
+                    .disabled(isUnlocking)
                 Spacer()
                 Button("Unlock") {
+                    isUnlocking = true
                     Task {
+                        defer { isUnlocking = false }
                         do {
                             try await store.unlock(path: path, passphrase: passphrase)
                             dismiss()
@@ -111,9 +147,10 @@ private struct UnlockKeySheet: View {
                     }
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(passphrase.isEmpty)
+                .disabled(passphrase.isEmpty || isUnlocking)
             }
         }
+        .interactiveDismissDisabled(isUnlocking)
         .padding(18)
         .frame(width: 400)
     }

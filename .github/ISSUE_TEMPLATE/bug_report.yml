@@ -1,0 +1,48 @@
+name: Bug report
+description: Something in ClearView is wrong or broken
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Never paste private keys, passphrases, real hostnames or private addresses. Security problems go to
+        [a private advisory](https://github.com/clearstackio/clearview/security/advisories/new).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Add a server …
+        2. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ClearView version
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: macOS version and Mac (Apple Silicon or Intel)
+      placeholder: "macOS 15.2, Apple Silicon"
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: Server OS, if it is about a server
+      placeholder: "Ubuntu 24.04"
+  - type: textarea
+    id: details
+    attributes:
+      label: Error messages or redacted output
+      render: text

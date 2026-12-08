@@ -1,0 +1,44 @@
+name: CI
+
+# Started by hand: Actions → CI → Run workflow (or `gh workflow run ci.yml`).
+# Tests ClearViewCore and builds the app, unsigned, on a native runner per architecture.
+# macOS 26 runners: the app uses the macOS 26 SDK.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test and build (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-26
+          - arch: x86_64
+            runner: macos-26-intel
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Toolchain
+        run: xcodebuild -version && swift --version
+
+      - name: Test ClearViewCore
+        run: swift test --package-path Packages/ClearViewCore
+
+      - name: Build the app
+        run: |
+          brew install xcodegen
+          scripts/generate-project.sh
+          xcodebuild -project ClearView.xcodeproj -scheme ClearView -configuration Release \
+            -onlyUsePackageVersionsFromResolvedFile \
+            -destination "platform=macOS,arch=${{ matrix.arch }}" \
+            ARCHS=${{ matrix.arch }} ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build

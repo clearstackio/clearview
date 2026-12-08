@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest something ClearView should show or do
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ClearView installs nothing on servers and never uses `sudo`: everything it shows comes from a fixed,
+        read-only command run as the user who signs in.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to see or do?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How should it work?
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: For server data, which unprivileged command or file has it?

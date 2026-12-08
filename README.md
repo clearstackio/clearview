@@ -3,6 +3,8 @@
 A macOS app that shows how your Mac and your servers are doing: main window, menu bar and desktop widgets.
 Servers are read over plain SSH. Nothing is installed on them and nothing uses `sudo`.
 
+![ClearView's main window: four example servers in two groups; one needs attention and one is behind a VPN that is off](assets/screenshots/fleet-dark.png)
+
 - **This Mac:** CPU, memory, disk and network, read in the app; Docker, VMs, listening ports, local LLMs,
   AI coding-agent sessions and MCP servers.
 - **Servers (Linux and macOS):** the same metrics, plus failed systemd units on Linux, over one SSH session
@@ -11,6 +13,13 @@ Servers are read over plain SSH. Nothing is installed on them and nothing uses `
 - **Networks:** Tailscale and Defined Networking aware; a server behind a VPN that is off shows "Check VPN".
 - **History:** charts for 15 minutes, 1 hour, 6 hours and 24 hours.
 - **Updates:** through [Sparkle](https://sparkle-project.org), signed and notarized.
+
+| | |
+| --- | --- |
+| ![One server: CPU, memory, disks, systemd and VMs, in light mode](assets/screenshots/node-light.png) | ![One server's history: CPU, memory, network and disk charts with availability and events](assets/screenshots/node-history-dark.png) |
+| ![AI coding-agent sessions on one server: Claude Code, Pi, Antigravity and Codex, with MCP servers](assets/screenshots/node-agents-dark.png) | ![The menu bar panel: each server's state, with CPU and memory for the servers it reaches](assets/screenshots/menu-dark.png) |
+
+The screenshots use example servers. `scripts/launch-media/make.sh` makes them again, with the launch video.
 
 ## Sign-in and privacy
 

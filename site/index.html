@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- JetBrains Mono (SIL Open Font License, fonts/OFL.txt), served with the page: no requests to other sites. -->
+<link rel="preload" href="fonts/JetBrainsMono-latin.woff2" as="font" type="font/woff2" crossorigin>
+<title>ClearView: see every server you run, from your menu bar</title>
+<meta name="description" content="ClearView is a native Mac app that shows the health of your Mac and your Linux, macOS and Windows servers over plain SSH. No agents on the servers, no sudo.">
+<meta name="color-scheme" content="light">
+<style>
+@font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:400 800;font-display:swap;src:url("fonts/JetBrainsMono-latin.woff2") format("woff2")}
+:root{
+  --ink:#14202E;
+  --muted:#566472;
+  --line:#E2E7EC;
+  --accent:#1E3A5F;
+  --ground:#FFFFFF;
+  --tint:#F6F8FA;
+  --green:#15803D;
+  --amber:#B45309;
+  --sans:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--ground);color:var(--ink);font:15px/1.65 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-underline-offset:3px}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.wrap{max-width:1040px;margin:0 auto;padding:0 24px}
+.mono{font-family:var(--mono)}
+
+header{padding:28px 0}
+header .wrap{display:flex;align-items:baseline;justify-content:space-between;gap:16px}
+.wordmark{font-weight:650;font-size:19px;letter-spacing:-.01em;color:var(--accent)}
+.by{font:13px var(--mono);color:var(--muted)}
+
+.hero{padding:56px 0 88px;border-bottom:1px solid var(--line)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:72px;align-items:start}
+h1{margin:0 0 24px;font-size:clamp(32px,4.6vw,52px);line-height:1.08;letter-spacing:-.045em;word-spacing:-.25em;font-weight:800;max-width:12em}
+.lede{font-size:19px;line-height:1.55;color:var(--ink);max-width:31em;margin:0 0 28px}
+.cta{margin:0;font-size:15px;color:var(--muted)}
+.cta strong{color:var(--ink);font-weight:600}
+.facts{margin:36px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:8px 24px;font:13px var(--mono);color:var(--muted)}
+
+/* product mock */
+.mock{margin:0}
+.bar{display:flex;justify-content:flex-end;align-items:center;gap:8px;height:28px;padding:0 12px;background:var(--tint);border:1px solid var(--line);border-bottom:0;border-radius:8px 8px 0 0;font:12px var(--mono);color:var(--ink)}
+.bar b{color:var(--amber);font-weight:600}
+.pop{border:1px solid var(--line);border-radius:0 0 10px 10px;background:#fff;font-size:14px}
+.sec{display:flex;justify-content:space-between;padding:12px 14px 6px;font:11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.row{display:grid;grid-template-columns:14px 1fr auto 44px 44px;align-items:center;gap:8px;padding:8px 14px;border-top:1px solid var(--line)}
+.pop>.row:first-child{border-top:0}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green)}
+.dot.warn{background:var(--amber)}
+.name{font-weight:550}
+.num{font:13px var(--mono);text-align:right;font-variant-numeric:tabular-nums}
+.tag{font:11px var(--mono);color:var(--amber);border:1px solid var(--amber);border-radius:4px;padding:0 5px;line-height:18px;white-space:nowrap}
+.state{grid-column:3 / 6;text-align:right;font:13px var(--mono);color:var(--amber)}
+.foot{display:flex;gap:18px;padding:10px 14px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.cap{margin:12px 0 0;font:12px var(--mono);color:var(--muted)}
+
+section{padding:72px 0;border-bottom:1px solid var(--line)}
+.cols{display:grid;grid-template-columns:220px minmax(0,1fr);gap:48px}
+h2{margin:0;font-size:13px;font:600 13px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.body p{margin:0 0 16px;max-width:38em}
+.body p.big{font-size:19px;line-height:1.45;letter-spacing:-.02em;max-width:26em;margin-bottom:28px}
+dl{margin:0;display:grid;grid-template-columns:150px minmax(0,1fr);border-top:1px solid var(--line)}
+dt,dd{margin:0;padding:12px 0;border-bottom:1px solid var(--line)}
+dt{font-weight:600}
+dd{color:var(--ink);padding-left:16px}
+.opt{font:12px var(--mono);color:var(--muted);white-space:nowrap}
+.list{margin:0;padding:0;list-style:none}
+.list li{padding:12px 0;border-top:1px solid var(--line)}
+.list li:last-child{border-bottom:1px solid var(--line)}
+.list b{font-weight:600}
+code{font:14px var(--mono);background:var(--tint);padding:1px 5px;border-radius:3px}
+
+footer{padding:36px 0 56px;font-size:14px;color:var(--muted)}
+footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+footer p{margin:0}
+
+@media (max-width:860px){
+  .hero{padding:28px 0 56px}
+  .hero .wrap{grid-template-columns:1fr;gap:44px}
+  .mock{max-width:380px}
+  .cols{grid-template-columns:1fr;gap:20px}
+  section{padding:52px 0}
+}
+@media (max-width:480px){
+  .wrap{padding:0 20px}
+  .lede{font-size:18px}
+  dl{grid-template-columns:1fr}
+  dt{border-bottom:0;padding-bottom:0}
+  dd{padding-left:0;padding-top:4px}
+  .row{grid-template-columns:14px 1fr auto 38px 38px;padding:8px 12px}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <span class="wordmark">ClearView</span>
+    <span class="by">by ClearStack</span>
+  </div>
+</header>
+
+<main>
+<div class="hero">
+  <div class="wrap">
+    <div>
+      <h1>See every server you run, from your menu bar.</h1>
+      <p class="lede">ClearView is a Mac app that shows how your Mac and your Linux, macOS and Windows servers are doing. It connects over plain SSH. Nothing is installed on the servers.</p>
+      <p class="cta"><strong>No public release yet.</strong> Source and first release coming soon.</p>
+      <ul class="facts">
+        <li>macOS 14 or later</li>
+        <li>Apple Silicon and Intel</li>
+        <li>GPL-3.0-or-later</li>
+      </ul>
+    </div>
+
+    <figure class="mock" aria-label="Example of the ClearView menu bar popover with five servers">
+      <div class="bar" aria-hidden="true"><b>&#9650;</b> 3/5</div>
+      <div class="pop">
+        <div class="row"><span class="dot"></span><span class="name">This Mac</span><span></span><span class="num">12%</span><span class="num">61%</span></div>
+        <div class="sec"><span>Production</span><span>2/2</span></div>
+        <div class="row"><span class="dot"></span><span class="name">web-01</span><span></span><span class="num">23%</span><span class="num">48%</span></div>
+        <div class="row"><span class="dot warn"></span><span class="name">db-01</span><span class="tag">1 failed unit</span><span class="num">9%</span><span class="num">72%</span></div>
+        <div class="sec"><span>Edge &amp; lab</span><span>1/2</span></div>
+        <div class="row"><span class="dot warn"></span><span class="name">edge-us</span><span class="state">VPN off</span></div>
+        <div class="row"><span class="dot"></span><span class="name">lab-pi</span><span></span><span class="num">4%</span><span class="num">35%</span></div>
+        <div class="foot"><span>Refresh</span><span>Open ClearView</span><span>Quit</span></div>
+      </div>
+      <figcaption class="cap">Example data. Columns: CPU, memory.</figcaption>
+    </figure>
+  </div>
+</div>
+
+<section id="shows">
+  <div class="wrap cols">
+    <h2>What it shows</h2>
+    <div class="body">
+      <p class="big">One glance tells you which machine needs you. Click a row for the detail.</p>
+      <dl>
+        <dt>Load</dt><dd>CPU, memory, disk and network, with history charts for 15 minutes, 1 hour, 6 hours or 24 hours.</dd>
+        <dt>Services</dt><dd>Failed systemd units by name, Docker containers with their resource use, and listening ports.</dd>
+        <dt>Local models</dt><dd>Local LLMs running on the machine.</dd>
+        <dt>AI agents <span class="opt">opt-in</span></dt><dd>Coding-agent sessions and MCP servers. On for This Mac, off for every server until you switch it on.</dd>
+        <dt>Where</dt><dd>A main window, the menu bar, and read-only desktop widgets in small, medium and large.</dd>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section id="connects">
+  <div class="wrap cols">
+    <h2>How it connects</h2>
+    <div class="body">
+      <p class="big">It signs in with your SSH key, runs a fixed script, and reads the answer.</p>
+      <ul class="list">
+        <li><b>No agents, no sudo.</b> Every command sent to a server is a fixed, read-only script. Nothing is installed and nothing asks for <code>sudo</code>.</li>
+        <li><b>Jump hosts.</b> A server can sit behind one jump host (ProxyJump). &ldquo;Fill from ~/.ssh/config&rdquo; reads your existing setup.</li>
+        <li><b>VPN aware.</b> It knows Tailscale and Defined Networking addresses. When the VPN is off, the server shows &ldquo;Check VPN&rdquo;.</li>
+        <li><b>Missing tools are skipped.</b> If a server has no Docker, systemd or temperature sensor, that block is left out and the rest still shows.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="privacy">
+  <div class="wrap cols">
+    <h2>Privacy</h2>
+    <div class="body">
+      <p class="big">Your keys stay where they are.</p>
+      <ul class="list">
+        <li><b>Keys read in place.</b> Use an Ed25519 key from <code>~/.ssh</code>, which is read where it is and never copied, or let ClearView make a key in the Mac&rsquo;s Secure Enclave. A passphrase is asked once per session and never saved.</li>
+        <li><b>Keychain left alone.</b> ClearView stores nothing there, so it never shows a Keychain prompt.</li>
+        <li><b>Servers you have checked.</b> A server is trusted only if <code>known_hosts</code> already trusts it or you confirmed its fingerprint. A changed key is refused until you confirm again.</li>
+        <li><b>AI-agent details are opt-in</b> for each server.</li>
+        <li><b>The widget sees only what it draws:</b> name, status, CPU, memory, disk and running containers. Hostnames and sign-in details stay in the app.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="status">
+  <div class="wrap cols">
+    <h2>Status</h2>
+    <div class="body">
+      <p class="big">The first release is in progress.</p>
+      <p>There is no download yet. The source and a first release will be published when it is ready.</p>
+      <p>ClearView is free software, licensed GPL-3.0-or-later.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>ClearView is made by ClearStack.</p>
+    <p class="mono">GPL-3.0-or-later</p>
+  </div>
+</footer>
+
+</body>
+</html>

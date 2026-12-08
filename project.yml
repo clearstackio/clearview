@@ -1,0 +1,116 @@
+name: ClearView
+options:
+  bundleIdPrefix: io.clearstack
+  deploymentTarget:
+    macOS: "14.0"
+  xcodeVersion: "27.2"
+
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEAD_CODE_STRIPPING: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+  configs:
+    Release:
+      ARCHS: "arm64 x86_64"
+      ONLY_ACTIVE_ARCH: NO
+
+packages:
+  ClearViewCore:
+    path: Packages/ClearViewCore
+  # Updates for direct downloads, as in Ghostty and most Mac apps (docs/decisions.md, "Updates").
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.10.1
+
+targets:
+  ClearView:
+    type: application
+    platform: macOS
+    scheme: {}   # a shared scheme, so a fresh checkout and CI can build -scheme ClearView
+    sources:
+      - path: App
+      - path: LICENSE
+        buildPhase: resources
+      - path: NOTICE
+        buildPhase: resources
+      - path: THIRD_PARTY_LICENSES.txt
+        buildPhase: resources
+    dependencies:
+      - package: ClearViewCore
+        product: ClearViewCore
+      - package: Sparkle
+      - target: ClearViewWidget
+        embed: true
+        codeSign: true
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: ClearView
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.developer-tools
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        NSHumanReadableCopyright: "Copyright © 2026 ClearStack. Licensed under GPL-3.0-or-later with Section 7 attribution terms."
+        ITSAppUsesNonExemptEncryption: false
+        NSLocalNetworkUsageDescription: "ClearView connects to your Linux, macOS, and Windows hosts over Tailscale, Defined Networking, and local networks via SSH."
+        NSPrincipalClass: NSApplication
+        NSHighResolutionCapable: true
+        # The widget snapshot's App Group (docs/signin-privacy.md, "Widget"). Must equal the entitlement below.
+        ClearViewAppGroup: $(TeamIdentifierPrefix)io.clearstack.clearview
+        # Sparkle updates (docs/decisions.md, "Updates"). The private key is in the release Mac's Keychain,
+        # account "clearview" (generate_keys --account clearview).
+        SUFeedURL: https://clearstackio.github.io/clearview/appcast.xml
+        SUPublicEDKey: D0dMVkAwkBPQizMyxXp0dbg2Z3z/Gdwq6MQh2bKlnlE=
+        SUScheduledCheckInterval: 86400   # once a day, as Settings says
+    entitlements:
+      path: App/ClearView.entitlements
+      properties:
+        com.apple.security.app-sandbox: false
+        com.apple.security.network.client: true
+        com.apple.security.application-groups:
+          - $(TeamIdentifierPrefix)io.clearstack.clearview
+        # Option 1 (Direct / GitHub / Homebrew): Hardened Runtime ON, App Sandbox OFF for zero-friction localhost.
+        # For Option 2 (Mac App Store), see docs/decisions.md ("Distribution").
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.clearstack.clearview
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_HARDENED_RUNTIME: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+  ClearViewWidget:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: WidgetExtension
+    dependencies:
+      - package: ClearViewCore
+        product: ClearViewCore
+    info:
+      path: WidgetExtension/Info.plist
+      properties:
+        CFBundleDisplayName: ClearView Widget
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        NSHumanReadableCopyright: "Copyright © 2026 ClearStack. Licensed under GPL-3.0-or-later with Section 7 attribution terms."
+        ITSAppUsesNonExemptEncryption: false
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        ClearViewAppGroup: $(TeamIdentifierPrefix)io.clearstack.clearview
+    entitlements:
+      path: WidgetExtension/ClearViewWidget.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.application-groups:
+          - $(TeamIdentifierPrefix)io.clearstack.clearview
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.clearstack.clearview.widget
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_HARDENED_RUNTIME: YES
+        SKIP_INSTALL: YES

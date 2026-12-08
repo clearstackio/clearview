@@ -1,0 +1,47 @@
+ClearView
+Copyright (C) 2026 ClearStack (https://clearstack.io)
+
+This software is licensed under the GNU General Public License, version 3 or
+(at your option) any later version (GPL-3.0-or-later), subject to the
+following Additional Terms under Section 7 of the GNU GPLv3:
+
+1. Attribution & Legal Notice Preservation — GPLv3 Section 7(b)
+   (No White-Labeling)
+   All distributions, forks, and derivative works of ClearView must preserve
+   this NOTICE file, the LICENSE file, and visible ClearView / ClearStack
+   author attribution in:
+   - the application About dialog and Settings/About UI surfaces,
+   - application bundle metadata (`NSHumanReadableCopyright`), and
+   - user-facing documentation (such as README files).
+
+   White-labeling ClearView by removing or obscuring ClearView / ClearStack
+   attribution is not permitted.
+
+2. Trademark & Trade Name Reservation — GPLv3 Section 7(e)
+   "ClearView", "ClearStack", and associated marks/logos are trademarks or
+   trade names of ClearStack. Nothing in the GPLv3 grants a trademark license
+   beyond reasonable and customary attribution describing the origin of the
+   software. Modified distributions must use a distinct product name while
+   retaining ClearView / ClearStack origin attribution (e.g., "Based on
+   ClearView by ClearStack").
+
+Third-Party Components
+----------------------
+ClearView includes and links against the following open-source Swift packages
+(exact pinned revisions are recorded in `Package.resolved`):
+
+- Citadel (https://github.com/orlandos-nl/Citadel) — MIT License
+- swift-nio-ssh (https://github.com/Wellz26/swift-nio-ssh, fork of apple/swift-nio-ssh) — Apache-2.0 License
+- SwiftNIO (https://github.com/apple/swift-nio) — Apache-2.0 License
+- Swift Crypto (https://github.com/apple/swift-crypto) — Apache-2.0 License
+- Swift ASN.1 (https://github.com/apple/swift-asn1) — Apache-2.0 License
+- Swift Collections (https://github.com/apple/swift-collections) — Apache-2.0 License
+- Swift Atomics (https://github.com/apple/swift-atomics) — Apache-2.0 License
+- Swift System (https://github.com/apple/swift-system) — Apache-2.0 License
+- Swift Log (https://github.com/apple/swift-log) — Apache-2.0 License
+- Sparkle 2.10.1 (https://github.com/sparkle-project/Sparkle) — MIT License, with the components it bundles
+  (see THIRD_PARTY_LICENSES.txt)
+- BigInt (https://github.com/attaswift/BigInt) — MIT License
+  Copyright (c) 2016-2024 Károly Lőrentey. Permission is hereby granted, free of
+  charge, to any person obtaining a copy of this software and associated
+  documentation files, subject to the MIT License terms.

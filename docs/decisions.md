@@ -1,0 +1,139 @@
+# Decisions and open work
+
+What was decided, why, and what is still open. Read this before changing direction. The rules themselves live
+in [signin-privacy.md](signin-privacy.md) (sign-in, trust, privacy, widget) and
+[architecture.md](architecture.md) (how the code is put together).
+
+## Decisions
+
+### Product
+
+- **Simple, opinionated, readable.** One way to do each thing. No speculative abstractions, no
+  dependency-injection framework, no third-party UI kit.
+- **macOS first.** Main window, menu bar and a read-only widget. An iOS/iPadOS companion is a goal only:
+  there is no iOS target and `ClearViewCore` still uses macOS-only APIs for This Mac.
+- **All new.** There are no earlier users, so there is no migration or legacy code (decided 2026-12-07). The
+  first `hosts.json` schema is `1`; anything else is refused, never overwritten.
+- **Zero agents, zero `sudo`.** Servers get fixed, read-only shell scripts; every optional block degrades on
+  its own. Nothing a server prints is ever put into a later command.
+
+### Sign-in and trust
+
+- **No Keychain.** Keychain prompts and access-group rules were the main source of friction and broke on
+  ad-hoc-signed builds. ClearView reads `~/.ssh` key files in place, or uses its own Secure Enclave key.
+- **Ed25519 key files only.** ClearView parses `openssh-key-v1` itself (plain, or `aes256-ctr`/`aes128-ctr`
+  with bcrypt up to 10,000 rounds), because Citadel's reader stops at 31 rounds and `ssh-keygen -a 100` is
+  common. Uses Citadel's bundled `CCitadelBcrypt` for bcrypt_pbkdf and CommonCrypto for AES-CTR.
+- **RSA is not supported.** Citadel signs RSA only with SHA-1 (`ssh-rsa`), which OpenSSH 8.8+ refuses by
+  default. `rsa-sha2-256` needs the user-auth algorithm name to differ from the key's name, and swift-nio-ssh
+  writes one name for both, so it would mean patching the SSH library. People with RSA keys use "Create a
+  ClearView key" or make an Ed25519 key. Revisit only if a server cannot take a new key.
+- **One jump host (ProxyJump), added 2026-12-07.** Signs in to the jump host, then reaches the server over a
+  `direct-tcpip` channel; each hop has its own trust check and its own sign-in ("Same as server" by default).
+  More than one hop and `ProxyCommand` stay unsupported. Reviewed by an independent Claude reviewer while Codex had no
+  credits: round 1 (design) PASS WITH CHANGES, 7 blocking findings, all built in; round 2 (code) PASS WITH
+  CHANGES, 1 blocking (test the hop-2 timeout), done.
+- **`~/.ssh/config` is read by OpenSSH itself** (`ssh -G <alias>`), so `Host *`, `Include`, `Match` and every
+  other rule apply exactly as `ssh` applies them, instead of a partial parser. It runs `Match exec` commands
+  from the person's own config, as `ssh` does. Only hosts ClearView can connect to are offered. The Mac App
+  Store target cannot run `ssh` and will need another way.
+- **No ssh-agent, certificates or ECDSA** for now. `@cert-authority` entries refuse, so a certificate host is
+  never treated as first contact.
+- **Trust = known_hosts or a fingerprint the person confirmed**, stored per server and bound to address and
+  port. Polling never trusts anything new. ClearView never writes `~/.ssh/known_hosts`.
+- **One shared fence** (`ConnectionFences`) stamps all SSH work; the app bumps it synchronously on every
+  change, and stale work is refused at every step. Chosen over per-layer generation counters after several
+  review rounds found races between them.
+
+### Privacy
+
+- **AI-agent and MCP details are opt-in per server** (This Mac on by default). MCP keeps name, transport and
+  status only; the port of an HTTP MCP server is read only to tell whether it is running.
+- **This Mac reads agent files in the app, never in its shell script**, so switching off stops reads not yet
+  made.
+- **The widget sees only what it draws**, through a team-prefixed App Group. Unsigned builds show "Open
+  ClearView".
+
+### Distribution
+
+- **Direct download first:** Hardened Runtime on, App Sandbox off for the main app (so This Mac can see real
+  `~` agent folders and local tools), sandbox on for the widget. Developer ID signing and notarization are
+  for the owner's release machine.
+- **Mac App Store later, as a second target** (`ClearView-MAS`): sandbox on, no `/bin/sh` on This Mac
+  (the `MAC_APP_STORE` flag already gates it in ClearViewCore; that target must also leave out Sparkle, which
+  is linked into the one app target today), agent folders through a user-granted bookmark or This Mac over SSH
+  to `127.0.0.1`. Same `ClearViewCore`.
+- **Developer ID for CLEARSTACK, INC. (team 7Z62LJQY3D)**, through the Apple account signed in to Xcode:
+  `scripts/build-release.sh` archives, exports for Developer ID, and with `NOTARIZE=1` notarizes and staples.
+  The certificate is managed by Xcode, so it cannot be exported to CI yet.
+- **Updates: Sparkle, no updater of our own** (decided 2026-12-07; it is what Ghostty and most Mac apps use).
+  Sparkle 2.10.1, pinned exactly. The feed and the update zip are served from GitHub Pages
+  (`clearstackio.github.io/clearview/appcast.xml`), copied there from the latest published release by
+  `.github/workflows/pages.yml`, because release assets of a private repository are not public. Updates are
+  signed with an EdDSA key kept in the release Mac's login Keychain (account `clearview`); only its public
+  half is in the app. Losing it means rotating keys (Sparkle supports this for Developer ID apps), so back it
+  up (`generate_keys --account clearview -x <file>`, stored offline). Sparkle asks on second launch whether to
+  check automatically; system profiling stays off. Not in the Mac App Store target.
+- **Release on tag in GitHub Actions: later.** It needs an exportable Developer ID certificate, an App Store
+  Connect API key and the Sparkle key as repository secrets; until then releases are built on the owner's Mac.
+
+### Engineering
+
+- **Functional tests only, no UI tests.** `swift test` in `Packages/ClearViewCore`: trust, saving, keys,
+  privacy, an in-process SSH server handshake, and a fuzz test of every parser with hostile output.
+- **CI runs only when started by hand** (Actions → CI → Run workflow), on native runners (`macos-26` arm64,
+  `macos-26-intel` x86_64): tests plus an unsigned build. No packaging in CI.
+- **Dependency versions are committed** in `Package.resolved` at the root. `ClearView.xcodeproj` is generated
+  and ignored, so `scripts/generate-project.sh` copies the file into it; CI and release builds use
+  `-onlyUsePackageVersionsFromResolvedFile`. Xcode does not write the file for a generated project, so
+  `scripts/generate-project.sh --update` writes it.
+- **Citadel pinned exactly** (0.12.1). It depends on a personal fork of swift-nio-ssh
+  (`Wellz26/swift-nio-ssh`, 0.3.8); watch it for advisories.
+- **Reviews:** designs and decisions were reviewed by Codex (read-only, no private data) and, when Codex had
+  no credits, by an independent Claude reviewer. The review records were removed from the repository once
+  their findings were resolved or listed below; the last Codex round on Sign-in & Privacy (round 5) was a
+  FAIL with 4 blocking findings, all fixed and passed by two independent rounds after it.
+
+## Open work
+
+### Before a public binary release
+
+1. **Codex review of the current code** once credits are back: the Sign-in & Privacy fixes after Codex round
+   5, and the jump host, were only reviewed by Claude.
+2. **License of the bundled Blowfish code.** Citadel's `CCitadelBcrypt/blf.c` (OpenBSD, Niels Provos) is a
+   BSD licence with an advertising clause (clause 3). Its notice is now in `THIRD_PARTY_LICENSES.txt`, but
+   whether clause 3 is compatible with distributing ClearView under GPL-3.0-or-later needs a decision (the same code is
+   linked by Citadel either way). Check the inventory against the exact release resolution.
+3. **Owner checks on a signed Developer ID build:** no Keychain or other prompts; the installed widget shows a
+   value the app changed; notarization and Gatekeeper pass on a clean account.
+4. **SSH response memory.** The 512 KiB cap is checked after Citadel has queued output; its stream buffer is
+   unbounded, so a server that floods output can use more memory than the cap suggests. Enforce the budget at
+   channel ingress or close the channel on overflow.
+5. **Cancellation ownership.** In `runWithTimeout`, cancellation, timeout and completion are separate paths;
+   give them one owner so a cancelled poll cannot report a timeout or a partial result. On This Mac, the
+   watchdog stops only the shell, not its children.
+6. **One running copy, and `hosts.json` across Xcode rebuilds.** A second running copy of the app can
+   overwrite the first one's saved changes, and an Xcode run has been reported to lose the server list.
+
+### Product gaps (track as issues)
+
+- Docker "daemon stopped" is printed by the Linux script (`DOCKER:STOPPED`) but parsed as "not installed",
+  and a failed Docker lookup on macOS can suggest adding the user to the docker group. Add a distinct state
+  and base permission advice on evidence.
+- Metrics that are missing show as zero in some capacity bars; label probe time as "probe time", not SSH RTT.
+- History is rewritten for every result; batch once per poll. Availability counts samples, and failing hosts
+  are sampled less often (backoff).
+- The About tab in Settings shows the licence, the no-warranty notice and the dependencies; it does not yet
+  open the bundled LICENSE, NOTICE and THIRD_PARTY_LICENSES.txt files.
+- Expected later: alerts, host list export/import, `os.Logger`
+  diagnostics, Low Power Mode awareness in Live mode, VoiceOver on charts, a string catalog, a privacy
+  manifest.
+- Windows hosts: detection uses POSIX redirection; verify against stock Windows OpenSSH and show an
+  unsupported-shell state when detection fails.
+
+### Repository
+
+- `clearview/` is not yet its own repository (`clearstackio/clearview`); nothing has been pushed. Decide the
+  default branch and the commit convention for outside contributors (Conventional Commits in
+  `CONTRIBUTING.md`).
+- `docs/launch.md` is private launch copy, ignored by git; it must stay out of the repository.

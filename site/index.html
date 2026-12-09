@@ -133,7 +133,7 @@ footer p{margin:0}
         <a href="https://github.com/clearstackio/clearview/releases/latest/download/ClearView-apple-silicon.dmg">Apple Silicon</a> ·
         <a href="https://github.com/clearstackio/clearview/releases/latest/download/ClearView-intel.dmg">Intel</a> ·
         <a href="https://github.com/clearstackio/clearview/releases/latest">release notes</a></p>
-      <p class="small">Homebrew: <code>brew install --cask clearstackio/tap/clearview</code></p>
+      <p class="small">Homebrew: <code>brew tap clearstackio/tap &amp;&amp; brew trust clearstackio/tap &amp;&amp; brew install --cask clearview</code></p>
       <ul class="facts">
         <li>macOS 14 or later</li>
         <li>Apple Silicon and Intel</li>
@@ -245,7 +245,7 @@ footer p{margin:0}
     <div class="body">
       <p class="big">Open the disk image and drag ClearView onto Applications.</p>
       <p>ClearView runs on macOS 14 or later. It is signed with Developer ID, notarized by Apple, and updates itself through Sparkle. <a href="https://github.com/clearstackio/clearview/releases/latest/download/ClearView-universal.dmg">Universal</a> runs on every Mac; <a href="https://github.com/clearstackio/clearview/releases/latest/download/ClearView-apple-silicon.dmg">Apple Silicon</a> and <a href="https://github.com/clearstackio/clearview/releases/latest/download/ClearView-intel.dmg">Intel</a> are smaller.</p>
-      <p>With <a href="https://brew.sh">Homebrew</a>: <code>brew install --cask clearstackio/tap/clearview</code></p>
+      <p>With <a href="https://brew.sh">Homebrew</a>: <code>brew tap clearstackio/tap</code>, then <code>brew trust clearstackio/tap</code> (Homebrew loads casks from other taps only once you trust them), then <code>brew install --cask clearview</code>.</p>
       <p>ClearView is free software, licensed GPL-3.0-or-later. The source is on <a href="https://github.com/clearstackio/clearview">GitHub</a>.</p>
     </div>
   </div>

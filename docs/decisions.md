@@ -84,8 +84,9 @@ in [signin-privacy.md](signin-privacy.md) (sign-in, trust, privacy, widget) and
   Developer ID certificate and a `notarytool` profile (`NOTARY_PROFILE`); in a release the app inside is always
   signed, notarized and stapled, and checked inside the mounted image. CI makes an unsigned image.
 - **Homebrew through our own tap** (decided 2026-12-08): `clearstackio/homebrew-tap`, cask `clearview`
-  (`brew install --cask clearstackio/tap/clearview`), installing the Apple Silicon or Intel image. Each release
-  updates its version and SHA-256 values. `auto_updates` is on, because Sparkle updates the app.
+  (`brew tap clearstackio/tap`, `brew trust clearstackio/tap`, `brew install --cask clearview`; Homebrew loads
+  casks from other taps only once they are trusted), installing the Apple Silicon or Intel image. Each release
+  updates its version and SHA-256 values; `brew audit --cask --online` and `brew style` pass for 0.1.0. `auto_updates` is on, because Sparkle updates the app.
 - **Developer ID for CLEARSTACK, INC. (team 7Z62LJQY3D)**, through the Apple account signed in to Xcode:
   `scripts/build-release.sh` archives, exports for Developer ID, and with `NOTARIZE=1` notarizes and staples.
   The certificate is managed by Xcode, so it cannot be exported to CI yet.

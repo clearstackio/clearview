@@ -36,7 +36,9 @@ Open the disk image and drag ClearView onto Applications. Release notes:
 Or with [Homebrew](https://brew.sh):
 
 ```bash
-brew install --cask clearstackio/tap/clearview
+brew tap clearstackio/tap
+brew trust clearstackio/tap   # Homebrew loads casks from other taps only once you trust them
+brew install --cask clearview
 ```
 
 ClearView is signed with Developer ID and notarized by Apple, and it updates itself through Sparkle.

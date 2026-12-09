@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/icon.png" width="128" height="128" alt="ClearView app icon: a dark gauge with a blue arc"></p>
+
 # ClearView
 
 A macOS app that shows how your Mac and your servers are doing: main window, menu bar and desktop widgets.

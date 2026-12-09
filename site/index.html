@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- JetBrains Mono (SIL Open Font License, fonts/OFL.txt), served with the page: no requests to other sites. -->
+<link rel="icon" type="image/png" href="favicon.png">
 <link rel="preload" href="fonts/JetBrainsMono-latin.woff2" as="font" type="font/woff2" crossorigin>
 <title>ClearView: see every server you run, from your menu bar</title>
 <meta name="description" content="ClearView is a native Mac app that shows the health of your Mac and your Linux, macOS and Windows servers over plain SSH. No agents on the servers, no sudo.">
@@ -31,8 +32,9 @@ a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .mono{font-family:var(--mono)}
 
 header{padding:28px 0}
-header .wrap{display:flex;align-items:baseline;justify-content:space-between;gap:16px}
-.wordmark{font-weight:650;font-size:19px;letter-spacing:-.01em;color:var(--accent)}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.wordmark{display:inline-flex;align-items:center;gap:10px;font-weight:650;font-size:19px;letter-spacing:-.01em;color:var(--accent)}
+.logo{display:block;border-radius:6px}
 .by{font:13px var(--mono);color:var(--muted)}
 
 .hero{padding:56px 0 88px;border-bottom:1px solid var(--line)}
@@ -114,7 +116,7 @@ footer p{margin:0}
 
 <header>
   <div class="wrap">
-    <span class="wordmark">ClearView</span>
+    <span class="wordmark"><img src="favicon.png" width="28" height="28" alt="" class="logo">ClearView</span>
     <a class="by" href="https://clearstack.io">by ClearStack</a>
   </div>
 </header>

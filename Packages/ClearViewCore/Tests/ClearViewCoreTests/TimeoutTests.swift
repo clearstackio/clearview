@@ -62,15 +62,16 @@ struct TimeoutTests {
     func cancelledReportsCancellation() async {
         let start = Date()
         let task = Task {
-            try await withTimeout(1) {
-                try? await Task.sleep(for: .seconds(5))
+            try await withTimeout(10) {
+                try? await Task.sleep(for: .seconds(30))
                 return 1
             }
         }
         try? await Task.sleep(for: .milliseconds(50))
         task.cancel()
         let result = await task.result
-        #expect(Date().timeIntervalSince(start) < 0.9) // well before the 1 s timeout
+        // Far from the 10 s timeout, with room for a slow CI runner (an Intel runner took 0.99 s here).
+        #expect(Date().timeIntervalSince(start) < 5)
         guard case .failure(let error) = result else {
             Issue.record("a cancelled run returned a value")
             return

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds ClearView for release: a .app, a .zip with the licence files, and a .sha256.
+# Builds ClearView for release: a .app, the disk image people download (.dmg, from scripts/build-dmg.sh), and a .sha256.
 # Unsigned by default. With DEVELOPMENT_TEAM it archives, signs with Developer ID through the Apple account
 # signed in to Xcode (Xcode → Settings → Accounts), and with NOTARIZE=1 notarizes and staples the app.
 set -euo pipefail
@@ -25,7 +25,10 @@ Environment:
                      then write the Sparkle update (build/release/updates/: the update zip and appcast.xml),
                      signed with the "clearview" key in this Mac's Keychain. Bump CURRENT_PROJECT_VERSION in
                      project.yml for every release: Sparkle compares it.
+  NOTARY_PROFILE     A `xcrun notarytool store-credentials` profile: with a Developer ID certificate in this Mac's
+                     keychain, the disk image is signed, notarized and stapled too (scripts/build-dmg.sh).
   DEVELOPER_DIR      Xcode (default: /Applications/Xcode.app/Contents/Developer).
+Needs uv (brew install uv) for the disk image.
 EOF
 }
 
@@ -47,6 +50,10 @@ case "$ARCH" in
   x86_64) XCODE_ARCHS="x86_64"; EXPECTED_ARCHS=(x86_64) ;;
   *) echo "Error: unsupported --arch '$ARCH' (universal, arm64 or x86_64)" >&2; exit 1 ;;
 esac
+if [[ -n "${NOTARY_PROFILE:-}" && -z "${DEVELOPMENT_TEAM:-}" ]]; then
+  echo "Error: NOTARY_PROFILE needs DEVELOPMENT_TEAM" >&2
+  exit 1
+fi
 if [[ "$NOTARIZE" == 1 && -z "${DEVELOPMENT_TEAM:-}" ]]; then
   echo "Error: NOTARIZE=1 needs DEVELOPMENT_TEAM" >&2
   exit 1
@@ -170,16 +177,17 @@ fi
 echo "==> Packaging..."
 mkdir -p "$OUTPUT_DIR"
 OUT_APP="$OUTPUT_DIR/ClearView.app"
-OUT_ZIP="$OUTPUT_DIR/ClearView-${VERSION}-macos-${ARCH}.zip"
-STAGE_DIR="$OUTPUT_DIR/.stage-${ARCH}"
-rm -rf "$OUT_APP" "$STAGE_DIR" "$OUT_ZIP" "$OUT_ZIP.sha256"
+# The universal build is the plain download; a single-architecture one says which.
+if [[ "$ARCH" == universal ]]; then OUT_DMG="$OUTPUT_DIR/ClearView-${VERSION}.dmg"
+else OUT_DMG="$OUTPUT_DIR/ClearView-${VERSION}-${ARCH}.dmg"; fi
+rm -rf "$OUT_APP" "$OUT_DMG" "$OUT_DMG.sha256"
 ditto "$BUILT_APP" "$OUT_APP"
-mkdir -p "$STAGE_DIR"
-ditto "$BUILT_APP" "$STAGE_DIR/ClearView.app"
-cp LICENSE NOTICE THIRD_PARTY_LICENSES.txt "$STAGE_DIR/"
-ditto -c -k --sequesterRsrc "$STAGE_DIR" "$OUT_ZIP"
-rm -rf "$STAGE_DIR"
-(cd "$OUTPUT_DIR" && shasum -a 256 "$(basename "$OUT_ZIP")" > "$(basename "$OUT_ZIP").sha256")
+# LICENSE, NOTICE and THIRD_PARTY_LICENSES.txt are in the app's Resources.
+for file in LICENSE NOTICE THIRD_PARTY_LICENSES.txt; do
+  [[ -f "$OUT_APP/Contents/Resources/$file" ]] || { echo "Error: the app does not bundle $file" >&2; exit 1; }
+done
+NOTARIZE="$NOTARIZE" "$SCRIPT_DIR/build-dmg.sh" "$OUT_APP" "$OUT_DMG"
+(cd "$OUTPUT_DIR" && shasum -a 256 "$(basename "$OUT_DMG")" > "$(basename "$OUT_DMG").sha256")
 
 if [[ "$NOTARIZE" == 1 ]]; then
   echo "==> Writing the Sparkle update..."
@@ -209,9 +217,9 @@ fi
 
 echo "==> Done:"
 echo "    $OUT_APP"
-echo "    $OUT_ZIP"
-echo "    $OUT_ZIP.sha256"
+echo "    $OUT_DMG"
+echo "    $OUT_DMG.sha256"
 if [[ "$NOTARIZE" == 1 ]]; then
   echo "    $OUTPUT_DIR/updates/ (attach ClearView-${VERSION}-update.zip and appcast.xml to the GitHub release,"
-  echo "    then: gh workflow run pages.yml --ref main)"
+  echo "    then: gh workflow run pages.yml --ref master)"
 fi

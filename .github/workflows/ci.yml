@@ -1,7 +1,8 @@
 name: CI
 
 # Started by hand: Actions → CI → Run workflow (or `gh workflow run ci.yml`).
-# Tests ClearViewCore and builds the app, unsigned, on a native runner per architecture.
+# Tests ClearViewCore and builds the app and its disk image, unsigned, on a native runner per architecture
+# (scripts/build-release.sh, the same path as a release). The disk image is kept for 7 days.
 # macOS 26 runners: the app uses the macOS 26 SDK.
 on:
   workflow_dispatch:
@@ -34,11 +35,15 @@ jobs:
       - name: Test ClearViewCore
         run: swift test --package-path Packages/ClearViewCore
 
-      - name: Build the app
+      - name: Build the app and the disk image
         run: |
-          brew install xcodegen
-          scripts/generate-project.sh
-          xcodebuild -project ClearView.xcodeproj -scheme ClearView -configuration Release \
-            -onlyUsePackageVersionsFromResolvedFile \
-            -destination "platform=macOS,arch=${{ matrix.arch }}" \
-            ARCHS=${{ matrix.arch }} ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
+          brew install xcodegen uv
+          # The Xcode the steps above used, not the script's /Applications/Xcode.app default.
+          DEVELOPER_DIR="$(xcode-select -p)" scripts/build-release.sh --arch ${{ matrix.arch }}
+
+      - name: Keep the disk image
+        uses: actions/upload-artifact@v7
+        with:
+          name: ClearView-unsigned-${{ matrix.arch }}
+          path: build/release/ClearView-*.dmg
+          retention-days: 7

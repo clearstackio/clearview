@@ -73,6 +73,11 @@ in [signin-privacy.md](signin-privacy.md) (sign-in, trust, privacy, widget) and
   (the `MAC_APP_STORE` flag already gates it in ClearViewCore; that target must also leave out Sparkle, which
   is linked into the one app target today), agent folders through a user-granted bookmark or This Mac over SSH
   to `127.0.0.1`. Same `ClearViewCore`.
+- **The download is a disk image** (decided 2026-12-08): `ClearView-<version>.dmg`, whose window shows ClearView,
+  an arrow and an Applications link, as Mac users expect. `scripts/build-dmg.sh` lays it out with dmgbuild (through
+  `uv`, no Finder scripting) and signs and notarizes it when the release Mac has a Developer ID certificate and a
+  `notarytool` profile (`NOTARY_PROFILE`); in a release the app inside is always signed, notarized and stapled,
+  and checked inside the mounted image. CI makes an unsigned image. Sparkle updates still use a zip.
 - **Developer ID for CLEARSTACK, INC. (team 7Z62LJQY3D)**, through the Apple account signed in to Xcode:
   `scripts/build-release.sh` archives, exports for Developer ID, and with `NOTARIZE=1` notarizes and staples.
   The certificate is managed by Xcode, so it cannot be exported to CI yet.
@@ -92,7 +97,7 @@ in [signin-privacy.md](signin-privacy.md) (sign-in, trust, privacy, widget) and
 - **Functional tests only, no UI tests.** `swift test` in `Packages/ClearViewCore`: trust, saving, keys,
   privacy, an in-process SSH server handshake, and a fuzz test of every parser with hostile output.
 - **CI runs only when started by hand** (Actions → CI → Run workflow), on native runners (`macos-26` arm64,
-  `macos-26-intel` x86_64): tests plus an unsigned build. No packaging in CI.
+  `macos-26-intel` x86_64): tests plus an unsigned build and disk image through `scripts/build-release.sh`, kept 7 days. No signing in CI.
 - **Dependency versions are committed** in `Package.resolved` at the root. `ClearView.xcodeproj` is generated
   and ignored, so `scripts/generate-project.sh` copies the file into it; CI and release builds use
   `-onlyUsePackageVersionsFromResolvedFile`. Xcode does not write the file for a generated project, so
@@ -170,7 +175,6 @@ in [signin-privacy.md](signin-privacy.md) (sign-in, trust, privacy, widget) and
 
 ### Repository
 
-- `clearview/` is not yet its own repository (`clearstackio/clearview`); nothing has been pushed. Decide the
-  default branch and the commit convention for outside contributors (Conventional Commits in
-  `CONTRIBUTING.md`).
+- **Repository:** `clearstackio/clearview`, default branch `master` (decided 2026-12-08). Still open: the commit
+  convention for outside contributors (Conventional Commits in `CONTRIBUTING.md`).
 - `docs/launch.md` is private launch copy, ignored by git; it must stay out of the repository.

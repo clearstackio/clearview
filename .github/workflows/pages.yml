@@ -6,13 +6,13 @@ name: Pages
 #   https://clearstackio.github.io/clearview/updates/      the update zip
 # The feed and zip come from the newest published release (assets appcast.xml and ClearView-<version>-update.zip,
 # from scripts/build-release.sh with NOTARIZE=1); the job fails rather than publish an older or partial update.
-# Runs when site/ changes, or by hand after the release's assets are attached: gh workflow run pages.yml --ref main.
+# Runs when site/ changes, or by hand after the release's assets are attached: gh workflow run pages.yml --ref master.
 # Create the release with its assets in one step (gh release create … appcast.xml ClearView-*-update.zip), or a
 # site/ push in between fails. (Not on release: a tag cannot deploy to github-pages, and the
 # assets may not be attached yet.) One-time setup: Settings → Pages → Source: "GitHub Actions".
 on:
   push:
-    branches: [main]
+    branches: [master]
     paths: ["site/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 

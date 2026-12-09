@@ -25,7 +25,7 @@ clearview/
 │   │   └── Storage/            # hosts.json, history ring, widget snapshot
 │   └── Tests/ClearViewCoreTests/      # functional tests (no UI tests)
 ├── scripts/build-release.sh    # local release build (universal or one arch, optional signing)
-└── .github/workflows/ci.yml    # manual CI: tests + unsigned build on native arm64 and x86_64 runners
+└── .github/workflows/ci.yml    # manual CI: tests + unsigned build and disk image on native arm64 and x86_64 runners
 ```
 
 `ClearViewCore` has no AppKit, builds and tests with `swift test`, and is where every rule that matters is
@@ -86,7 +86,9 @@ resolver (split DNS works) and plain sockets through Citadel's default event loo
 ## Builds
 
 - **Develop:** `scripts/generate-project.sh` (XcodeGen plus the committed `Package.resolved`), then open `ClearView.xcodeproj` (see [AGENTS.md](../AGENTS.md)).
-- **CI:** started by hand; tests and an unsigned build on `macos-26` (arm64) and `macos-26-intel` (x86_64).
-- **Release:** `scripts/build-release.sh` builds a universal or single-arch app and zip locally. With
+- **CI:** started by hand; tests and an unsigned build and disk image on `macos-26` (arm64) and `macos-26-intel` (x86_64).
+- **Release:** `scripts/build-release.sh` builds a universal or single-arch app and disk image locally. With
   `DEVELOPMENT_TEAM` it archives and signs with Developer ID through the Apple account signed in to Xcode, and
-  checks the App Group of both bundles; with `NOTARIZE=1` it also notarizes and staples the app.
+  checks the App Group of both bundles; with `NOTARIZE=1` it also notarizes and staples the app. `scripts/build-dmg.sh` then
+  packs the app into the disk image and checks the copy inside it; the image itself is signed and notarized only
+  with a Developer ID certificate in the keychain and `NOTARY_PROFILE`.

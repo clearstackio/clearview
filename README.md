@@ -21,6 +21,12 @@ Servers are read over plain SSH. Nothing is installed on them and nothing uses `
 
 The screenshots use example servers. `scripts/launch-media/make.sh` makes them again, with the launch video.
 
+## Install
+
+Download `ClearView-<version>.dmg` from [Releases](https://github.com/clearstackio/clearview/releases), open it
+and drag ClearView onto Applications. It is signed with Developer ID and notarized by Apple, and it updates
+itself through Sparkle.
+
 ## Sign-in and privacy
 
 - An Ed25519 key from `~/.ssh`, read where it is, or a key ClearView keeps in the Secure Enclave
@@ -35,14 +41,15 @@ Details: [docs/signin-privacy.md](docs/signin-privacy.md).
 ## Requirements
 
 - macOS 14 or later, Apple Silicon or Intel.
-- To build: Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
+- To build: Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`); for the
+  disk image, [uv](https://docs.astral.sh/uv/) (`brew install uv`).
 
 ## Build
 
 ```bash
 swift test --package-path Packages/ClearViewCore   # tests
 scripts/generate-project.sh && open ClearView.xcodeproj   # develop
-./scripts/build-release.sh                         # universal .app, .zip and .sha256 in build/release/
+./scripts/build-release.sh                         # universal .app, .dmg and .sha256 in build/release/
 ```
 
 A signed, notarized release, with the team's Apple account signed in to Xcode (Settings → Accounts):
@@ -51,7 +58,10 @@ A signed, notarized release, with the team's Apple account signed in to Xcode (S
 DEVELOPMENT_TEAM=<TEAMID> NOTARIZE=1 ./scripts/build-release.sh
 ```
 
-CI (tests and an unsigned build on arm64 and x86_64) runs by hand: `gh workflow run ci.yml`.
+That notarizes the app. To sign and notarize the disk image as well, the Mac also needs a Developer ID
+Application certificate in its keychain and a `notarytool` profile: add `NOTARY_PROFILE=<profile>`.
+
+CI (tests and an unsigned build and disk image on arm64 and x86_64) runs by hand: `gh workflow run ci.yml`.
 
 ## Documentation
 

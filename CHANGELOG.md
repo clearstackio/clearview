@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-First release.
+## [0.1.0] - 2026-12-08
+
+First release, for macOS 14 or later. The app is signed with Developer ID and notarized by Apple.
 
 ### Added
 - **macOS app:** main window (`NavigationSplitView`) with server groups and multi-select overview, menu bar
@@ -35,3 +37,6 @@ First release.
 - **Release tooling:** `scripts/build-release.sh` (universal or single-arch, optional Developer ID signing with
   an App Group check) and a manual CI workflow on native arm64 and x86_64 runners.
 - **Licence:** `GPL-3.0-or-later` with Section 7(b)/(e) terms (`LICENSE`, `NOTICE`, `THIRD_PARTY_LICENSES.txt`).
+
+[Unreleased]: https://github.com/clearstackio/clearview/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/clearstackio/clearview/releases/tag/v0.1.0

@@ -142,11 +142,11 @@ in [signin-privacy.md](signin-privacy.md) (sign-in, trust, privacy, widget) and
    `lib/libc/crypt/blowfish.c` carry the same text; OpenSSH portable commit 158bf854). The FSF lists that licence
    as GPL-compatible. ClearView relies on the author's consent and uses the code in Citadel's older copy under the
    three-clause terms; `THIRD_PARTY_LICENSES.txt` says why. Not chosen: a GPLv3 section 7 exception or a Blowfish
-   of our own (Citadel links its copy either way). Still to do: ask Citadel to update the header, and check the
-   inventory against the exact release resolution.
-3. **Owner checks on the signed 0.1.0 build:** notarization, stapling and Gatekeeper pass on the release Mac
-   (2026-12-08). Still to check on a clean account: no Keychain or other prompts, and the installed widget shows a
-   value the app changed.
+   of our own (Citadel links its copy either way). Citadel was asked to update the header on 2026-12-08
+   (orlandos-nl/Citadel#151). Still to do: check the inventory against the exact release resolution.
+3. **Owner checks on the signed 0.1.0 build: done (2026-12-08).** Notarization, stapling and Gatekeeper pass on
+   the release Mac. On a clean account the owner reported "works"; the two checks there were no unexpected prompts
+   and the installed widget showing a value the app changed.
 4. **Citadel limits (2026-12-08).** Both need a Citadel change (a channel handler, a bounded stream, or a way to
    open a channel and send its request separately) or a fork. Codex rated the first a P1 in round 1 and a P2 in
    round 2, after the result is dropped and nothing more is sent:

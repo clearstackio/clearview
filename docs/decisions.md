@@ -121,10 +121,15 @@ in [signin-privacy.md](signin-privacy.md) (sign-in, trust, privacy, widget) and
 
 1. **Codex review of the current code: done (2026-12-08)**, in [reviews/core-codex-review.md](reviews/core-codex-review.md).
    Its findings are fixed, except the two Citadel limits in item 4.
-2. **License of the bundled Blowfish code.** Citadel's `CCitadelBcrypt/blf.c` (OpenBSD, Niels Provos) is a
-   BSD licence with an advertising clause (clause 3). Its notice is now in `THIRD_PARTY_LICENSES.txt`, but
-   whether clause 3 is compatible with distributing ClearView under GPL-3.0-or-later needs a decision (the same code is
-   linked by Citadel either way). Check the inventory against the exact release resolution.
+2. **License of the bundled Blowfish code: decided (2026-12-08).** Citadel's `CCitadelBcrypt/blf.c` (OpenBSD,
+   Niels Provos) still has the 2007 header with an advertising clause, which the FSF lists as GPL-incompatible.
+   On 2021-11-29 OpenBSD changed its own copies to the three-clause BSD licence, recording that the author agreed to
+   remove the clause (`include/blf.h` revision 1.8; the current `sys/crypto/blf.c`, the file Citadel copied, and
+   `lib/libc/crypt/blowfish.c` carry the same text; OpenSSH portable commit 158bf854). The FSF lists that licence
+   as GPL-compatible. ClearView relies on the author's consent and uses the code in Citadel's older copy under the
+   three-clause terms; `THIRD_PARTY_LICENSES.txt` says why. Not chosen: a GPLv3 section 7 exception or a Blowfish
+   of our own (Citadel links its copy either way). Still to do: ask Citadel to update the header, and check the
+   inventory against the exact release resolution.
 3. **Owner checks on a signed Developer ID build:** no Keychain or other prompts; the installed widget shows a
    value the app changed; notarization and Gatekeeper pass on a clean account.
 4. **Citadel limits (2026-12-08).** Both need a Citadel change (a channel handler, a bounded stream, or a way to

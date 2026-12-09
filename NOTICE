@@ -30,7 +30,8 @@ Third-Party Components
 ClearView includes and links against the following open-source Swift packages
 (exact pinned revisions are recorded in `Package.resolved`):
 
-- Citadel (https://github.com/orlandos-nl/Citadel) — MIT License
+- Citadel (https://github.com/orlandos-nl/Citadel) — MIT License, with bundled OpenBSD bcrypt_pbkdf (ISC) and
+  Blowfish (BSD-3-Clause) C code (see THIRD_PARTY_LICENSES.txt)
 - swift-nio-ssh (https://github.com/Wellz26/swift-nio-ssh, fork of apple/swift-nio-ssh) — Apache-2.0 License
 - SwiftNIO (https://github.com/apple/swift-nio) — Apache-2.0 License
 - Swift Crypto (https://github.com/apple/swift-crypto) — Apache-2.0 License

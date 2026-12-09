@@ -90,6 +90,15 @@ code{font:14px var(--mono);background:var(--tint);padding:1px 5px;border-radius:
 .shots img{display:block;width:100%;height:auto}
 .shots figcaption{margin-top:8px;font:12px var(--mono);color:var(--muted)}
 .shots .wide{grid-column:1 / -1}
+.small.brew{margin-top:16px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.cmd{position:relative;margin:4px 0 16px;max-width:34em}
+.cmd pre{margin:0;padding:12px 112px 12px 14px;background:var(--tint);border:1px solid var(--line);border-radius:8px;overflow-x:auto}
+.cmd code{background:none;padding:0;font:13px/1.6 var(--mono);color:var(--ink)}
+.copy{display:none;position:absolute;top:8px;right:8px;padding:4px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--accent);font:600 12px var(--mono);cursor:pointer}
+.js .copy{display:block}
+.copy:hover{border-color:var(--accent)}
+.copy:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 footer{padding:36px 0 56px;font-size:14px;color:var(--muted)}
 footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 footer p{margin:0}
@@ -135,7 +144,14 @@ footer p{margin:0}
         <a href="https://github.com/clearstackio/clearview/releases/latest/download/ClearView-apple-silicon.dmg">Apple Silicon</a> ·
         <a href="https://github.com/clearstackio/clearview/releases/latest/download/ClearView-intel.dmg">Intel</a> ·
         <a href="https://github.com/clearstackio/clearview/releases/latest">release notes</a></p>
-      <p class="small">Homebrew: <code>brew tap clearstackio/tap &amp;&amp; brew trust clearstackio/tap &amp;&amp; brew install --cask clearview</code></p>
+      <p class="small brew">Or with Homebrew:</p>
+      <div class="cmd">
+        <pre><code>brew tap clearstackio/tap
+brew trust clearstackio/tap
+brew install --cask clearview</code></pre>
+        <button type="button" class="copy" aria-label="Copy the Homebrew commands">Copy</button>
+        <span class="sr" role="status"></span>
+      </div>
       <ul class="facts">
         <li>macOS 14 or later</li>
         <li>Apple Silicon and Intel</li>
@@ -247,7 +263,14 @@ footer p{margin:0}
     <div class="body">
       <p class="big">Open the disk image and drag ClearView onto Applications.</p>
       <p>ClearView runs on macOS 14 or later. It is signed with Developer ID, notarized by Apple, and updates itself through Sparkle. <a href="https://github.com/clearstackio/clearview/releases/latest/download/ClearView-universal.dmg">Universal</a> runs on every Mac; <a href="https://github.com/clearstackio/clearview/releases/latest/download/ClearView-apple-silicon.dmg">Apple Silicon</a> and <a href="https://github.com/clearstackio/clearview/releases/latest/download/ClearView-intel.dmg">Intel</a> are smaller.</p>
-      <p>With <a href="https://brew.sh">Homebrew</a>: <code>brew tap clearstackio/tap</code>, then <code>brew trust clearstackio/tap</code> (Homebrew loads casks from other taps only once you trust them), then <code>brew install --cask clearview</code>.</p>
+      <p>With <a href="https://brew.sh">Homebrew</a> (it loads casks from other taps only once you trust them):</p>
+      <div class="cmd">
+        <pre><code>brew tap clearstackio/tap
+brew trust clearstackio/tap
+brew install --cask clearview</code></pre>
+        <button type="button" class="copy" aria-label="Copy the Homebrew commands">Copy</button>
+        <span class="sr" role="status"></span>
+      </div>
       <p>ClearView is free software, licensed GPL-3.0-or-later. The source is on <a href="https://github.com/clearstackio/clearview">GitHub</a>.</p>
     </div>
   </div>
@@ -261,5 +284,38 @@ footer p{margin:0}
   </div>
 </footer>
 
+<script>
+// Copy buttons: put the commands beside the button on the clipboard and say so for a moment, on the button and in
+// a status region that screen readers announce. Where the clipboard is not available, select the text instead.
+document.documentElement.classList.add("js"); // the Copy buttons show only once they work
+document.querySelectorAll(".copy").forEach(function (button) {
+  var code = button.parentElement.querySelector("code");
+  var status = button.parentElement.querySelector("[role=status]");
+  var timer;
+  var say = function (label, message) {
+    clearTimeout(timer);
+    button.textContent = label;
+    status.textContent = message;
+    timer = setTimeout(function () { button.textContent = "Copy"; status.textContent = ""; }, 2000);
+  };
+  var select = function () {
+    var range = document.createRange();
+    range.selectNodeContents(code);
+    var selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    say("Press ⌘C", "The commands are selected. Press Command-C to copy them.");
+  };
+  button.addEventListener("click", function () {
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(code.textContent).then(function () {
+        say("Copied", "The Homebrew commands are copied.");
+      }, select);
+    } else {
+      select();
+    }
+  });
+});
+</script>
 </body>
 </html>

@@ -2,6 +2,8 @@
 
 A macOS app that shows how your Mac and your servers are doing: main window, menu bar and desktop widgets.
 Servers are read over plain SSH. Nothing is installed on them and nothing uses `sudo`.
+Made by [ClearStack](https://clearstack.io). Home page and a 29-second tour:
+[clearstackio.github.io/clearview](https://clearstackio.github.io/clearview/).
 
 ![ClearView's main window: four example servers in two groups; one needs attention and one is behind a VPN that is off](assets/screenshots/fleet-dark.png)
 
@@ -23,9 +25,21 @@ The screenshots use example servers. `scripts/launch-media/make.sh` makes them a
 
 ## Install
 
-Download `ClearView-<version>.dmg` from [Releases](https://github.com/clearstackio/clearview/releases), open it
-and drag ClearView onto Applications. It is signed with Developer ID and notarized by Apple, and it updates
-itself through Sparkle.
+Download the latest version:
+[Universal](https://github.com/clearstackio/clearview/releases/latest/download/ClearView-universal.dmg) runs on
+every Mac;
+[Apple Silicon](https://github.com/clearstackio/clearview/releases/latest/download/ClearView-apple-silicon.dmg)
+and [Intel](https://github.com/clearstackio/clearview/releases/latest/download/ClearView-intel.dmg) are smaller.
+Open the disk image and drag ClearView onto Applications. Release notes:
+[Releases](https://github.com/clearstackio/clearview/releases/latest).
+
+Or with [Homebrew](https://brew.sh):
+
+```bash
+brew install --cask clearstackio/tap/clearview
+```
+
+ClearView is signed with Developer ID and notarized by Apple, and it updates itself through Sparkle.
 
 ## Sign-in and privacy
 
@@ -49,7 +63,7 @@ Details: [docs/signin-privacy.md](docs/signin-privacy.md).
 ```bash
 swift test --package-path Packages/ClearViewCore   # tests
 scripts/generate-project.sh && open ClearView.xcodeproj   # develop
-./scripts/build-release.sh                         # universal .app, .dmg and .sha256 in build/release/
+./scripts/build-release.sh                         # universal .app and .dmg in build/release/<version>/
 ```
 
 A signed, notarized release, with the team's Apple account signed in to Xcode (Settings → Accounts):
@@ -58,7 +72,10 @@ A signed, notarized release, with the team's Apple account signed in to Xcode (S
 DEVELOPMENT_TEAM=<TEAMID> NOTARIZE=1 ./scripts/build-release.sh
 ```
 
-That notarizes the app. To sign and notarize the disk image as well, the Mac also needs a Developer ID
+That notarizes the app. A universal notarized build also rewrites `site/appcast.xml`, the update feed, signed
+with the `clearview` Sparkle key in the release Mac's Keychain. Build the three images (`--arch arm64`, then
+`x86_64`, then `universal` last), publish them in the release `v<version>`, then commit the feed: Pages publishes it only once
+its image downloads and matches. To sign and notarize the disk image as well, the Mac also needs a Developer ID
 Application certificate in its keychain and a `notarytool` profile: add `NOTARY_PROFILE=<profile>`.
 
 CI (tests and an unsigned build and disk image on arm64 and x86_64) runs by hand: `gh workflow run ci.yml`.

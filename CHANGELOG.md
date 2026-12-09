@@ -5,8 +5,6 @@ All notable changes to ClearView will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
 ## [0.1.0] - 2026-12-08
 
 First release, for macOS 14 or later. The app is signed with Developer ID and notarized by Apple.
@@ -38,5 +36,4 @@ First release, for macOS 14 or later. The app is signed with Developer ID and no
   an App Group check) and a manual CI workflow on native arm64 and x86_64 runners.
 - **Licence:** `GPL-3.0-or-later` with Section 7(b)/(e) terms (`LICENSE`, `NOTICE`, `THIRD_PARTY_LICENSES.txt`).
 
-[Unreleased]: https://github.com/clearstackio/clearview/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/clearstackio/clearview/releases/tag/v0.1.0

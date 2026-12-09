@@ -1,14 +1,14 @@
 # Roadmap
 
 What ClearView builds next and why. It is a plan, not a promise: it changes as we learn. Decisions behind
-it are in [decisions.md](decisions.md); release blockers are listed there under "Open work".
+it are in [decisions.md](decisions.md); follow-ups to the first release are listed there under "Open work".
 
 **Goal:** one Mac app that tells you, at a glance and without agents on the servers, whether your servers,
 your Mac and your AI-agent work are healthy.
 
 ## Now: phase 1, first release
 
-Finish and ship what is built. No new surfaces.
+Version 0.1.0 was published on 2026-12-08. Finish what the first release left open. No new surfaces.
 
 | Work | Status | Done when |
 |---|---|---|
@@ -16,7 +16,7 @@ Finish and ship what is built. No new surfaces.
 | Main window, This Mac, servers over SSH, jump hosts | Built | No open bugs from the owner's daily use |
 | Menu bar, as below | Built | Matches [design.md](design.md), Surface 2 |
 | Widget, as below | Built | Matches design.md, Surface 3; shows data on a signed build |
-| Release blockers (decisions.md, "Before a public binary release") | Open | Each item closed or accepted in writing |
+| Release follow-ups (decisions.md, "After the first release") | Open | Each item closed or accepted in writing |
 
 ### Menu bar (enough for phase 1)
 

@@ -38,7 +38,7 @@ Thank you for your interest in contributing to ClearView!
 - [ ] The app builds (`scripts/generate-project.sh` + Xcode, or the manual CI run) when touching app/widget targets or `project.yml`.
 - [ ] No private keys, personal hostnames/usernames, or production IPs are included in code, fixtures, or tests.
 - [ ] `SECURITY.md` is updated if any new remote command or entitlement was added.
-- [ ] `CHANGELOG.md` is updated under `[Unreleased]` for user-visible changes.
+- [ ] `CHANGELOG.md` has an entry for user-visible changes, at the top under the next version.
 
 ## Licensing
 

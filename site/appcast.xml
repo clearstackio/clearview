@@ -1,0 +1,14 @@
+<?xml version="1.0" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>ClearView</title>
+        <item>
+            <title>0.1.0</title>
+            <pubDate>Tue, 08 Dec 2026 18:42:42 -0800</pubDate>
+            <sparkle:version>1</sparkle:version>
+            <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/clearstackio/clearview/releases/download/v0.1.0/ClearView-universal.dmg" length="20070287" type="application/octet-stream" sparkle:edSignature="MFzmpH97XsqpwoST7woOTcWUH5Tp/b2btJO4ddmTQ/BFldapFbs89NKca54yez/qRDR/aLBmggH3Ugx/uEYqAQ=="/>
+        </item>
+    </channel>
+</rss>

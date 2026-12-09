@@ -73,18 +73,26 @@ in [signin-privacy.md](signin-privacy.md) (sign-in, trust, privacy, widget) and
   (the `MAC_APP_STORE` flag already gates it in ClearViewCore; that target must also leave out Sparkle, which
   is linked into the one app target today), agent folders through a user-granted bookmark or This Mac over SSH
   to `127.0.0.1`. Same `ClearViewCore`.
-- **The download is a disk image** (decided 2026-12-08): `ClearView-<version>.dmg`, whose window shows ClearView,
-  an arrow and an Applications link, as Mac users expect. `scripts/build-dmg.sh` lays it out with dmgbuild (through
-  `uv`, no Finder scripting) and signs and notarizes it when the release Mac has a Developer ID certificate and a
-  `notarytool` profile (`NOTARY_PROFILE`); in a release the app inside is always signed, notarized and stapled,
-  and checked inside the mounted image. CI makes an unsigned image. Sparkle updates still use a zip.
+- **The download is a disk image** (decided 2026-12-08), one per build: `ClearView-universal.dmg`,
+  `ClearView-apple-silicon.dmg` and `ClearView-intel.dmg`, and nothing else in the release (GitHub shows each
+  file's SHA-256). The names carry no version, so `releases/latest/download/<name>` always gives the newest.
+  Build and notarize the universal image last: its arm64 slice is identical to the Apple Silicon build, and
+  Gatekeeper looks the slice's code hash up in the newest notarization ticket, which must cover both slices
+  (found 2026-12-08, when a later Apple Silicon build made the universal app read as not notarized). Its
+  window shows ClearView, an arrow and an Applications link, as Mac users expect. `scripts/build-dmg.sh` lays it
+  out with dmgbuild (through `uv`, no Finder scripting) and signs and notarizes it when the release Mac has a
+  Developer ID certificate and a `notarytool` profile (`NOTARY_PROFILE`); in a release the app inside is always
+  signed, notarized and stapled, and checked inside the mounted image. CI makes an unsigned image.
+- **Homebrew through our own tap** (decided 2026-12-08): `clearstackio/homebrew-tap`, cask `clearview`
+  (`brew install --cask clearstackio/tap/clearview`), installing the Apple Silicon or Intel image. Each release
+  updates its version and SHA-256 values. `auto_updates` is on, because Sparkle updates the app.
 - **Developer ID for CLEARSTACK, INC. (team 7Z62LJQY3D)**, through the Apple account signed in to Xcode:
   `scripts/build-release.sh` archives, exports for Developer ID, and with `NOTARIZE=1` notarizes and staples.
   The certificate is managed by Xcode, so it cannot be exported to CI yet.
 - **Updates: Sparkle, no updater of our own** (decided 2026-12-07; it is what Ghostty and most Mac apps use).
-  Sparkle 2.10.1, pinned exactly. The feed and the update zip are served from GitHub Pages
-  (`clearstackio.github.io/clearview/appcast.xml`), copied there from the latest published release by
-  `.github/workflows/pages.yml`, because release assets of a private repository are not public. Updates are
+  Sparkle 2.10.1, pinned exactly. The feed is `site/appcast.xml`, served by GitHub Pages
+  (`clearstackio.github.io/clearview/appcast.xml`); `scripts/write-appcast.sh` writes it for the universal disk
+  image, which Sparkle downloads from the GitHub release (the repository is public since 2026-12-08). Updates are
   signed with an EdDSA key kept in the release Mac's login Keychain (account `clearview`); only its public
   half is in the app. Losing it means rotating keys (Sparkle supports this for Developer ID apps), so back it
   up (`generate_keys --account clearview -x <file>`, stored offline). Sparkle asks on second launch whether to
@@ -122,7 +130,7 @@ in [signin-privacy.md](signin-privacy.md) (sign-in, trust, privacy, widget) and
 
 ## Open work
 
-### Before a public binary release
+### After the first release (0.1.0, published 2026-12-08)
 
 1. **Codex review of the current code: done (2026-12-08)**, in [reviews/core-codex-review.md](reviews/core-codex-review.md).
    Its findings are fixed, except the two Citadel limits in item 4.
@@ -135,8 +143,9 @@ in [signin-privacy.md](signin-privacy.md) (sign-in, trust, privacy, widget) and
    three-clause terms; `THIRD_PARTY_LICENSES.txt` says why. Not chosen: a GPLv3 section 7 exception or a Blowfish
    of our own (Citadel links its copy either way). Still to do: ask Citadel to update the header, and check the
    inventory against the exact release resolution.
-3. **Owner checks on a signed Developer ID build:** no Keychain or other prompts; the installed widget shows a
-   value the app changed; notarization and Gatekeeper pass on a clean account.
+3. **Owner checks on the signed 0.1.0 build:** notarization, stapling and Gatekeeper pass on the release Mac
+   (2026-12-08). Still to check on a clean account: no Keychain or other prompts, and the installed widget shows a
+   value the app changed.
 4. **Citadel limits (2026-12-08).** Both need a Citadel change (a channel handler, a bounded stream, or a way to
    open a channel and send its request separately) or a fork. Codex rated the first a P1 in round 1 and a P2 in
    round 2, after the result is dropped and nothing more is sent:
@@ -175,6 +184,6 @@ in [signin-privacy.md](signin-privacy.md) (sign-in, trust, privacy, widget) and
 
 ### Repository
 
-- **Repository:** `clearstackio/clearview`, default branch `master` (decided 2026-12-08). Still open: the commit
+- **Repository:** `clearstackio/clearview`, public, default branch `master` (decided 2026-12-08). Still open: the commit
   convention for outside contributors (Conventional Commits in `CONTRIBUTING.md`).
 - `docs/launch.md` is private launch copy, ignored by git; it must stay out of the repository.

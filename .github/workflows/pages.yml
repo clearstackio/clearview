@@ -1,19 +1,15 @@
 name: Pages
 
-# Publishes site/ (the home page) and the latest Sparkle update to GitHub Pages:
+# Publishes site/ to GitHub Pages: the home page, with the README screenshots and the tour video from assets/,
+# and the Sparkle update feed.
 #   https://clearstackio.github.io/clearview/              the home page
-#   https://clearstackio.github.io/clearview/appcast.xml   the update feed (SUFeedURL)
-#   https://clearstackio.github.io/clearview/updates/      the update zip
-# The feed and zip come from the newest published release (assets appcast.xml and ClearView-<version>-update.zip,
-# from scripts/build-release.sh with NOTARIZE=1); the job fails rather than publish an older or partial update.
-# Runs when site/ changes, or by hand after the release's assets are attached: gh workflow run pages.yml --ref master.
-# Create the release with its assets in one step (gh release create … appcast.xml ClearView-*-update.zip), or a
-# site/ push in between fails. (Not on release: a tag cannot deploy to github-pages, and the
-# assets may not be attached yet.) One-time setup: Settings → Pages → Source: "GitHub Actions".
+#   https://clearstackio.github.io/clearview/appcast.xml   the update feed (SUFeedURL), committed in site/appcast.xml
+# The feed points at the universal disk image in its GitHub release; scripts/write-appcast.sh writes it.
+# Runs when site/ or assets/ change on master, or by hand: gh workflow run pages.yml --ref master.
 on:
   push:
     branches: [master]
-    paths: ["site/**", ".github/workflows/pages.yml"]
+    paths: ["site/**", "assets/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -34,35 +30,28 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Add the latest update
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Check the update feed against its release
+        # Sparkle refuses an update whose bytes do not match the feed's EdDSA signature, so the feed is published
+        # only when the disk image it names downloads from its release and matches its length and signature.
         run: |
           set -euo pipefail
-          # The newest published release (no drafts, no pre-releases) supplies the feed. If it exists, its feed
-          # and the zip the feed names must download and match, or the job fails: a failed or partial download
-          # must never publish an older feed or a site without one. The distribution zip is never copied.
-          tag=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 1 \
-            --json tagName --jq '.[0].tagName // empty')
-          if [ -z "$tag" ]; then
-            echo "No published release yet: home page only."
-            exit 0
-          fi
-          work=$(mktemp -d)
-          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'appcast.xml' --dir "$work"
-          url=$(grep -o 'enclosure url="[^"]*"' "$work/appcast.xml" | sed 's/^enclosure url="//; s/"$//')
+          url=$(grep -o 'enclosure url="[^"]*"' site/appcast.xml | sed 's/^enclosure url="//; s/"$//')
           [ "$(printf '%s\n' "$url" | wc -l)" -eq 1 ] || { echo "appcast.xml must have exactly one enclosure" >&2; exit 1; }
-          zip=$(basename "$url")
-          case "$zip" in ClearView-*-update.zip) ;; *) echo "unexpected enclosure: $zip" >&2; exit 1 ;; esac
-          [ "$url" = "https://clearstackio.github.io/clearview/updates/$zip" ] || { echo "enclosure points elsewhere: $url" >&2; exit 1; }
-          grep -q 'sparkle:edSignature="' "$work/appcast.xml" || { echo "appcast.xml is not signed" >&2; exit 1; }
-          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$zip" --dir "$work"
-          length=$(grep -o 'length="[0-9]*"' "$work/appcast.xml" | grep -o '[0-9]*')
-          [ "$length" = "$(wc -c < "$work/$zip" | tr -d ' ')" ] || { echo "$zip size does not match the feed" >&2; exit 1; }
-          mkdir -p site/updates
-          mv "$work/appcast.xml" site/
-          mv "$work/$zip" site/updates/
-          echo "Publishing the update from $tag: $zip"
+          case "$url" in https://github.com/clearstackio/clearview/releases/download/v*/ClearView-universal.dmg) ;;
+            *) echo "unexpected enclosure: $url" >&2; exit 1 ;; esac
+          work=$(mktemp -d)
+          curl -fsSL --retry 3 -o "$work/update.dmg" "$url"
+          length=$(grep -o 'length="[0-9]*"' site/appcast.xml | grep -o '[0-9]*')
+          [ "$length" = "$(wc -c < "$work/update.dmg" | tr -d ' ')" ] || { echo "the disk image's size does not match the feed" >&2; exit 1; }
+          grep -o 'sparkle:edSignature="[^"]*"' site/appcast.xml | sed 's/^sparkle:edSignature="//; s/"$//' \
+            | base64 -d > "$work/sig"
+          key=$(awk '/SUPublicEDKey:/ {print $2; exit}' project.yml)
+          { printf '302a300506032b6570032100' | xxd -r -p; printf '%s' "$key" | base64 -d; } > "$work/key.der"
+          openssl pkey -pubin -inform DER -in "$work/key.der" -out "$work/key.pem"
+          openssl pkeyutl -verify -pubin -inkey "$work/key.pem" -rawin -in "$work/update.dmg" -sigfile "$work/sig"
+
+      - name: Add the screenshots and the video
+        run: mkdir -p site/media && cp assets/screenshots/*.png assets/video/* site/media/
 
       - uses: actions/configure-pages@v6
 

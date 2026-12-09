@@ -76,6 +76,18 @@ dd{color:var(--ink);padding-left:16px}
 .list b{font-weight:600}
 code{font:14px var(--mono);background:var(--tint);padding:1px 5px;border-radius:3px}
 
+.dl{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center;margin:0 0 12px}
+.btn{display:inline-block;padding:10px 16px;border-radius:8px;border:1px solid var(--accent);font:600 14px var(--mono);text-decoration:none;color:var(--accent);background:#fff}
+.btn.primary{background:var(--accent);color:#fff}
+.btn:hover{filter:brightness(1.1)}
+.small{font:13px var(--mono);color:var(--muted);margin:0 0 6px}
+.media{padding:72px 0;border-bottom:1px solid var(--line)}
+.video{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--line);background:#0b1220}
+.shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin:0}
+.shots figure{margin:0}
+.shots img{display:block;width:100%;height:auto}
+.shots figcaption{margin-top:8px;font:12px var(--mono);color:var(--muted)}
+.shots .wide{grid-column:1 / -1}
 footer{padding:36px 0 56px;font-size:14px;color:var(--muted)}
 footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 footer p{margin:0}
@@ -85,6 +97,7 @@ footer p{margin:0}
   .hero .wrap{grid-template-columns:1fr;gap:44px}
   .mock{max-width:380px}
   .cols{grid-template-columns:1fr;gap:20px}
+  .shots{grid-template-columns:1fr}
   section{padding:52px 0}
 }
 @media (max-width:480px){
@@ -102,7 +115,7 @@ footer p{margin:0}
 <header>
   <div class="wrap">
     <span class="wordmark">ClearView</span>
-    <span class="by">by ClearStack</span>
+    <a class="by" href="https://clearstack.io">by ClearStack</a>
   </div>
 </header>
 
@@ -112,7 +125,15 @@ footer p{margin:0}
     <div>
       <h1>See every server you run, from your menu bar.</h1>
       <p class="lede">ClearView is a Mac app that shows how your Mac and your Linux, macOS and Windows servers are doing. It connects over plain SSH. Nothing is installed on the servers.</p>
-      <p class="cta"><strong>No public release yet.</strong> Source and first release coming soon.</p>
+      <div class="dl">
+        <a class="btn primary" href="https://github.com/clearstackio/clearview/releases/latest/download/ClearView-universal.dmg">Download for Mac</a>
+        <a class="btn" href="https://github.com/clearstackio/clearview">Source on GitHub</a>
+      </div>
+      <p class="small">The latest version, signed and notarized. Smaller builds:
+        <a href="https://github.com/clearstackio/clearview/releases/latest/download/ClearView-apple-silicon.dmg">Apple Silicon</a> ·
+        <a href="https://github.com/clearstackio/clearview/releases/latest/download/ClearView-intel.dmg">Intel</a> ·
+        <a href="https://github.com/clearstackio/clearview/releases/latest">release notes</a></p>
+      <p class="small">Homebrew: <code>brew install --cask clearstackio/tap/clearview</code></p>
       <ul class="facts">
         <li>macOS 14 or later</li>
         <li>Apple Silicon and Intel</li>
@@ -134,6 +155,40 @@ footer p{margin:0}
       </div>
       <figcaption class="cap">Example data. Columns: CPU, memory.</figcaption>
     </figure>
+  </div>
+</div>
+
+<div class="media" id="tour">
+  <div class="wrap">
+    <video class="video" controls muted playsinline preload="metadata" poster="media/clearview-launch-poster.png" aria-label="A 29-second tour of ClearView">
+      <source src="media/clearview-launch.mp4" type="video/mp4">
+    </video>
+    <p class="cap">A 29-second tour, without sound. The servers are examples.</p>
+    <details class="cap">
+      <summary>What the tour shows</summary>
+      <ol>
+        <li>ClearView: see every server you run, from your menu bar. macOS, plain SSH, nothing installed on your servers.</li>
+        <li>Fleet: the main window with every server, grouped. One glance tells you which machine needs you.</li>
+        <li>Containers: Docker containers, on every server that runs Docker.</li>
+        <li>Detail: one server's CPU, memory, disks, VMs and failed units.</li>
+        <li>History: charts from 15 minutes to 24 hours.</li>
+        <li>AI agents: Claude Code, Codex, Pi and Antigravity sessions, and MCP servers.</li>
+        <li>Menu bar: always one click away, in light or dark.</li>
+        <li>No agent on your servers. No sudo. Your keys stay where they are. Open source, GPL-3.0-or-later, macOS 14 or later.</li>
+      </ol>
+    </details>
+  </div>
+</div>
+
+<div class="media" id="screens">
+  <div class="wrap">
+    <div class="shots">
+      <figure class="wide"><img src="media/fleet-dark.png" loading="lazy" alt="ClearView's main window: four example servers in two groups; one needs attention and one is behind a VPN that is off"><figcaption>The main window: every server, grouped.</figcaption></figure>
+      <figure><img src="media/node-light.png" loading="lazy" alt="One server: CPU, memory, disks, systemd and VMs, in light mode"><figcaption>One server: load, disks, failed units and VMs.</figcaption></figure>
+      <figure><img src="media/node-history-dark.png" loading="lazy" alt="One server's history: CPU, memory, network and disk charts"><figcaption>History from 15 minutes to 24 hours.</figcaption></figure>
+      <figure><img src="media/node-agents-dark.png" loading="lazy" alt="AI coding-agent sessions on one server, with MCP servers"><figcaption>AI coding-agent sessions and MCP servers (opt-in).</figcaption></figure>
+      <figure><img src="media/menu-dark.png" loading="lazy" alt="The menu bar panel: each server's state, with CPU and memory"><figcaption>Always one click away in the menu bar.</figcaption></figure>
+    </div>
   </div>
 </div>
 
@@ -184,13 +239,14 @@ footer p{margin:0}
   </div>
 </section>
 
-<section id="status">
+<section id="download">
   <div class="wrap cols">
-    <h2>Status</h2>
+    <h2>Download</h2>
     <div class="body">
-      <p class="big">The first release is in progress.</p>
-      <p>There is no download yet. The source and a first release will be published when it is ready.</p>
-      <p>ClearView is free software, licensed GPL-3.0-or-later.</p>
+      <p class="big">Open the disk image and drag ClearView onto Applications.</p>
+      <p>ClearView runs on macOS 14 or later. It is signed with Developer ID, notarized by Apple, and updates itself through Sparkle. <a href="https://github.com/clearstackio/clearview/releases/latest/download/ClearView-universal.dmg">Universal</a> runs on every Mac; <a href="https://github.com/clearstackio/clearview/releases/latest/download/ClearView-apple-silicon.dmg">Apple Silicon</a> and <a href="https://github.com/clearstackio/clearview/releases/latest/download/ClearView-intel.dmg">Intel</a> are smaller.</p>
+      <p>With <a href="https://brew.sh">Homebrew</a>: <code>brew install --cask clearstackio/tap/clearview</code></p>
+      <p>ClearView is free software, licensed GPL-3.0-or-later. The source is on <a href="https://github.com/clearstackio/clearview">GitHub</a>.</p>
     </div>
   </div>
 </section>
@@ -198,8 +254,8 @@ footer p{margin:0}
 
 <footer>
   <div class="wrap">
-    <p>ClearView is made by ClearStack.</p>
-    <p class="mono">GPL-3.0-or-later</p>
+    <p>ClearView is made by <a href="https://clearstack.io">ClearStack</a>.</p>
+    <p class="mono"><a href="https://github.com/clearstackio/clearview">GitHub</a> · GPL-3.0-or-later</p>
   </div>
 </footer>
 

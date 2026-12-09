@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds ClearView for release: a .app, the disk image people download (.dmg, from scripts/build-dmg.sh), and a .sha256.
+# Builds ClearView for release: a .app and the disk image people download (.dmg, from scripts/build-dmg.sh).
 # Unsigned by default. With DEVELOPMENT_TEAM it archives, signs with Developer ID through the Apple account
 # signed in to Xcode (Xcode → Settings → Accounts), and with NOTARIZE=1 notarizes and staples the app.
 set -euo pipefail
@@ -8,7 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 ARCH="universal"
-OUTPUT_DIR="$PROJECT_DIR/build/release"
+OUTPUT_DIR=""
 WORK_DIR="$PROJECT_DIR/build"
 SKIP_XCODEGEN=0
 DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
@@ -21,8 +21,8 @@ Usage: build-release.sh [--arch universal|arm64|x86_64] [--output-dir <path>] [-
 Environment:
   DEVELOPMENT_TEAM   Apple Team ID. When set, the app is archived and signed with "Developer ID Application"
                      for that team through the Apple account signed in to Xcode. Unset: an unsigned build.
-  NOTARIZE=1         With DEVELOPMENT_TEAM: send the app to Apple for notarization, wait, and staple it,
-                     then write the Sparkle update (build/release/updates/: the update zip and appcast.xml),
+  NOTARIZE=1         With DEVELOPMENT_TEAM: send the app to Apple for notarization, wait, and staple it.
+                     For a universal build, then write the Sparkle feed site/appcast.xml (scripts/write-appcast.sh),
                      signed with the "clearview" key in this Mac's Keychain. Bump CURRENT_PROJECT_VERSION in
                      project.yml for every release: Sparkle compares it.
   NOTARY_PROFILE     A `xcrun notarytool store-credentials` profile: with a Developer ID certificate in this Mac's
@@ -64,6 +64,8 @@ cd "$PROJECT_DIR"
 
 VERSION="$(awk -F'"' '/MARKETING_VERSION:/ {print $2; exit}' project.yml || true)"
 [[ -n "$VERSION" ]] || { echo "Error: no MARKETING_VERSION in project.yml" >&2; exit 1; }
+# Each version gets its own folder, so a failed or skipped build never leaves an older image under a current name.
+[[ -n "$OUTPUT_DIR" ]] || OUTPUT_DIR="$PROJECT_DIR/build/release/$VERSION"
 SIGNING="unsigned"
 [[ -n "${DEVELOPMENT_TEAM:-}" ]] && SIGNING="signed for team $DEVELOPMENT_TEAM"
 echo "==> ClearView ${VERSION} (${ARCH}, ${SIGNING})"
@@ -176,50 +178,28 @@ fi
 
 echo "==> Packaging..."
 mkdir -p "$OUTPUT_DIR"
-OUT_APP="$OUTPUT_DIR/ClearView.app"
-# The universal build is the plain download; a single-architecture one says which.
-if [[ "$ARCH" == universal ]]; then OUT_DMG="$OUTPUT_DIR/ClearView-${VERSION}.dmg"
-else OUT_DMG="$OUTPUT_DIR/ClearView-${VERSION}-${ARCH}.dmg"; fi
-rm -rf "$OUT_APP" "$OUT_DMG" "$OUT_DMG.sha256"
+# One disk image per build, named for the Macs it runs on: universal, apple-silicon (arm64) or intel (x86_64).
+case "$ARCH" in universal) LABEL=universal ;; arm64) LABEL=apple-silicon ;; x86_64) LABEL=intel ;; esac
+OUT_APP="$OUTPUT_DIR/$ARCH/ClearView.app"
+# No version in the name, so releases/latest/download/<name> always gives the newest.
+OUT_DMG="$OUTPUT_DIR/ClearView-${LABEL}.dmg"
+rm -rf "$OUT_APP" "$OUT_DMG"
+mkdir -p "$(dirname "$OUT_APP")"
 ditto "$BUILT_APP" "$OUT_APP"
 # LICENSE, NOTICE and THIRD_PARTY_LICENSES.txt are in the app's Resources.
 for file in LICENSE NOTICE THIRD_PARTY_LICENSES.txt; do
   [[ -f "$OUT_APP/Contents/Resources/$file" ]] || { echo "Error: the app does not bundle $file" >&2; exit 1; }
 done
 NOTARIZE="$NOTARIZE" "$SCRIPT_DIR/build-dmg.sh" "$OUT_APP" "$OUT_DMG"
-(cd "$OUTPUT_DIR" && shasum -a 256 "$(basename "$OUT_DMG")" > "$(basename "$OUT_DMG").sha256")
 
-if [[ "$NOTARIZE" == 1 ]]; then
-  echo "==> Writing the Sparkle update..."
-  UPDATES_DIR="$OUTPUT_DIR/updates"
-  rm -rf "$UPDATES_DIR"
-  mkdir -p "$UPDATES_DIR"
-  ditto -c -k --sequesterRsrc --keepParent "$BUILT_APP" "$UPDATES_DIR/ClearView-${VERSION}-update.zip"
-  "$WORK_DIR/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast" \
-    --account clearview \
-    --download-url-prefix "https://clearstackio.github.io/clearview/updates/" \
-    "$UPDATES_DIR"
-  # The feed must offer this build: Sparkle compares sparkle:version with the installed CFBundleVersion, so a
-  # build number that was not raised makes an update nobody is offered.
-  build_number="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$BUILT_APP/Contents/Info.plist")"
-  app_version="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$BUILT_APP/Contents/Info.plist")"
-  [[ "$app_version" == "$VERSION" ]] || { echo "Error: the app is version $app_version, project.yml says $VERSION" >&2; exit 1; }
-  feed="$UPDATES_DIR/appcast.xml"
-  [[ "$(grep -c "<item>" "$feed")" -eq 1 ]] || { echo "Error: $feed should hold exactly one update" >&2; exit 1; }
-  grep -q "<sparkle:version>${build_number}</sparkle:version>" "$feed" \
-    || { echo "Error: $feed does not offer build $build_number" >&2; exit 1; }
-  grep -q "url=\"https://clearstackio.github.io/clearview/updates/ClearView-${VERSION}-update.zip\"" "$feed" \
-    || { echo "Error: $feed does not point at ClearView-${VERSION}-update.zip" >&2; exit 1; }
-  grep -q 'sparkle:edSignature="' "$feed" || { echo "Error: $feed is not signed" >&2; exit 1; }
-  echo "    Update feed offers ${VERSION} (build ${build_number}). Raise CURRENT_PROJECT_VERSION in project.yml"
-  echo "    above every published build before the next release."
+# Sparkle offers the universal image, so the update feed is written for a notarized universal build only.
+if [[ "$NOTARIZE" == 1 && "$ARCH" == universal ]]; then
+  "$SCRIPT_DIR/write-appcast.sh" "$OUT_DMG" "$WORK_DIR/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin"
 fi
 
 echo "==> Done:"
 echo "    $OUT_APP"
 echo "    $OUT_DMG"
-echo "    $OUT_DMG.sha256"
-if [[ "$NOTARIZE" == 1 ]]; then
-  echo "    $OUTPUT_DIR/updates/ (attach ClearView-${VERSION}-update.zip and appcast.xml to the GitHub release,"
-  echo "    then: gh workflow run pages.yml --ref master)"
+if [[ "$NOTARIZE" == 1 && "$ARCH" == universal ]]; then
+  echo "    site/appcast.xml (commit it after the release with the three images is published; Pages serves it)"
 fi

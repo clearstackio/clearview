@@ -356,6 +356,7 @@ public actor CitadelSSHConnectionPool: SSHTransport {
             authenticationMethod: serverOffer,
             hostKeyValidator: .custom(serverCheck)
         )
+        serverSettings.algorithms = OpenSSHAESGCM.algorithms
         serverSettings.connectTimeout = .nanoseconds(Int64(remaining * 1_000_000_000))
 
         var jumpCheck: HostKeyCheck?
@@ -369,6 +370,7 @@ public actor CitadelSSHConnectionPool: SSHTransport {
                 authenticationMethod: jumpOffer,
                 hostKeyValidator: .custom(check)
             )
+            settings.algorithms = OpenSSHAESGCM.algorithms
             settings.connectTimeout = .nanoseconds(Int64(remaining * 1_000_000_000))
             jumpCheck = check
             jumpSettings = settings

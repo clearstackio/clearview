@@ -113,6 +113,11 @@ in [signin-privacy.md](signin-privacy.md) (sign-in, trust, privacy, widget) and
   `scripts/generate-project.sh --update` writes it.
 - **Citadel pinned exactly** (0.12.1). It depends on a personal fork of swift-nio-ssh
   (`Wellz26/swift-nio-ssh`, 0.3.8); watch it for advisories.
+- **AES-GCM interoperability (2026-12-16).** The pinned SSH library requires a shared MAC name before it
+  selects AES-GCM. ClearView advertises the common HMAC-SHA-2 encrypt-then-MAC names on both SSH hops so
+  servers with that policy can connect. The library's existing AES-GCM implementation protects every packet.
+  Remove the adapter when the pinned dependency incorporates [apple/swift-nio-ssh#236](https://github.com/apple/swift-nio-ssh/pull/236)
+  or an equivalent fix.
 - **Reviews:** designs and decisions were reviewed by Codex (read-only, no private data) and, when Codex had
   no credits, by an independent Claude reviewer. The review records were removed from the repository once
   their findings were resolved or listed below; the last Codex round on Sign-in & Privacy (round 5) was a

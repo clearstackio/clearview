@@ -7,8 +7,8 @@ options:
 
 settings:
   base:
-    MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.1.1"
+    CURRENT_PROJECT_VERSION: "2"
     # scripts/launch-media/make.sh builds with another id, so its demo copy shares nothing with a real one.
     CLEARVIEW_BUNDLE_ID: io.clearstack.clearview
     DEAD_CODE_STRIPPING: YES

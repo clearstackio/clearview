@@ -86,6 +86,7 @@ CI (tests and an unsigned build and disk image on arm64 and x86_64) runs by hand
 
 ## Documentation
 
+- [Release checklist](docs/release-checklist.md) for packaging, GitHub, Sparkle and Homebrew.
 - [docs/101.md](docs/101.md): how the app is built, for newcomers to Mac apps and Swift
 - [docs/architecture.md](docs/architecture.md): how the code fits together
 - [docs/signin-privacy.md](docs/signin-privacy.md): sign-in, trust and what is collected
